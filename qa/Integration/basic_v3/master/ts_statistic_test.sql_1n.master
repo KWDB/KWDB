@@ -1116,6 +1116,30 @@ ALTER TABLE
   '2024-01-01 01:00:00+00:00' |         5 |                   0 |                      3 |                        0
   '2024-01-01 02:00:00+00:00' |         1 |                   0 |                      1 |                        0
 (10 rows)
+> CREATE TABLE sw_min (
+                        k_timestamp TIMESTAMPTZ NOT NULL,
+                        col_nchar   NCHAR(10)   NULL
+) TAGS (
+    tag_int INT4 NOT NULL
+) PRIMARY TAGS (tag_int);
+CREATE TABLE
+> CREATE STATISTICS s_empty FROM sw_min;
+CREATE STATISTICS
+> INSERT INTO sw_min VALUES ('2024-01-01 00:00:00', 'x',  1);
+INSERT 1
+> INSERT INTO sw_min VALUES ('2024-01-01 00:01:00', NULL, 1);
+INSERT 1
+> INSERT INTO sw_min VALUES ('2024-01-01 00:02:00', NULL, 1);
+INSERT 1
+> CREATE STATISTICS s_min ON col_nchar FROM sw_min;
+CREATE STATISTICS
+> SELECT count(*) FROM sw_min GROUP BY state_window(col_nchar);
+  count
+---------
+      3
+(1 row)
+> DELETE FROM system.table_statistics WHERE name = 's_empty' or name = 's_min';
+DELETE 3
 > set timezone = 0;
 SET
 > use default;

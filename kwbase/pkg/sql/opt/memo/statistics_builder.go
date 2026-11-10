@@ -550,6 +550,24 @@ func (sb *statisticsBuilder) makeTableStatistics(tabID opt.TableID) *props.Stati
 			}
 			stats.PTagCount = defaultPTagCount
 			stats.RowCount = unknownTSRowCount
+
+			// For time series tables, the number of table rows is determined by non-tag columns.
+			// Stats are ordered with most recent first, so use the first single-column
+			// non-tag statistic to determine the table row count.
+			index := 0
+			for index < tab.StatisticCount() {
+				var tableStatistic = tab.Statistic(index)
+				switch {
+				case tableStatistic.ColumnCount() == 1 &&
+					!tab.Column(tableStatistic.ColumnOrdinal(0)).IsTagCol():
+					// Make sure the row count is at least 1. The stats may be stale, and we
+					// can end up with weird and inefficient plans if we estimate 0 rows.
+					stats.RowCount = max(float64(tableStatistic.RowCount()), 1)
+					index = tab.StatisticCount()
+				default:
+					index++
+				}
+			}
 		} else {
 			stats.RowCount = float64(tab.Statistic(0).RowCount())
 
@@ -590,12 +608,6 @@ func (sb *statisticsBuilder) makeTableStatistics(tabID opt.TableID) *props.Stati
 							stats.SortDistribution.SortedHistogram = &props.SortedHistogram{}
 							stats.SortDistribution.SortedHistogram.Init(sb.evalCtx, tabID.ColumnID(cat.PrimaryIndex), stat.SortedHistogram())
 						}
-					}
-					if stat.ColumnCount() == 1 && !tab.Column(stat.ColumnOrdinal(0)).IsTagCol() {
-						// For time series tables, the number of table rows is determined by non-tag columns
-						// Make sure the row count is at least 1. The stats may be stale, and we
-						// can end up with weird and inefficient plans if we estimate 0 rows.
-						stats.RowCount = max(float64(stat.RowCount()), 1)
 					}
 				}
 
