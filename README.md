@@ -269,7 +269,7 @@ KWDB 支持在 Linux 操作系统进行安装部署，下表列出了编译和�
 
 ## 社区
 
-欢迎广大社区用户及开源爱好者 Star & Fork KWDB，并踊跃参与到我们的社区活动之中，携手共同建设社区。若需了解详情，请查阅我们的[社区贡献](https://gitee.com/kwdb/community/blob/master/Contribution_process.md)相关内容。开发者可通过 [Issue]((https://gitee.com/kwdb/kwdb/issues))、[PR](https://gitee.com/kwdb/kwdb/pulls) 以及技术交流群等方式展开沟通协作，助力社区实现更为良好的发展。
+欢迎广大社区用户及开源爱好者 Star & Fork KWDB，并踊跃参与到我们的社区活动之中，携手共同建设社区。若需了解详情，请查阅我们的[社区贡献](https://gitee.com/kwdb/community/blob/master/Contribution_process.md)相关内容。开发者可通过 [Issue](https://gitee.com/kwdb/kwdb/issues)、[PR](https://gitee.com/kwdb/kwdb/pulls) 以及技术交流群等方式展开沟通协作，助力社区实现更为良好的发展。
 
 ## 案例
 

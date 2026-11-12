@@ -278,7 +278,7 @@ Download the code from the [KWDB code repository](https://gitee.com/kwdb/kwdb) a
 
 ## Community
 
-KWDB welcomes all community users and open-source enthusiasts to join our community and participate in our community activities. For details, please see our [Community Contribution Guideline](https://gitee.com/kwdb/community/blob/master/Contribution_process.md). Developers can communicate and collaborate through [Issues](https://gitee.com/link?target=(https%3A%2F%2Fgitee.com%2Fkwdb%2Fkwdb%2Fissues)), [PRs](https://gitee.com/kwdb/kwdb/pulls), and technical exchange groups to help the community achieve better development.
+KWDB welcomes all community users and open-source enthusiasts to join our community and participate in our community activities. For details, please see our [Community Contribution Guideline](https://gitee.com/kwdb/community/blob/master/Contribution_process.md). Developers can communicate and collaborate through [Issues](https://gitee.com/kwdb/kwdb/issues), [PRs](https://gitee.com/kwdb/kwdb/pulls), and technical exchange groups to help the community achieve better development.
 
 ## Use Cases
 
