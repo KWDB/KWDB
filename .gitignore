@@ -1,6 +1,7 @@
 #gitignore
 docs
 .agents
+.claude/
 .vscode
 .idea
 .bash

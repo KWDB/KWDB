@@ -32,6 +32,7 @@ import (
 	"testing"
 
 	"gitee.com/kwbasedb/kwbase/pkg/sql/parser"
+	"gitee.com/kwbasedb/kwbase/pkg/sql/pgwire/pgcode"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/pgwire/pgerror"
 	_ "gitee.com/kwbasedb/kwbase/pkg/sql/sem/builtins"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/sem/tree"
@@ -3468,9 +3469,59 @@ func TestParseNumPlaceholders(t *testing.T) {
 }
 
 func TestParseOne(t *testing.T) {
-	_, err := parser.ParseOne("SELECT 1; SELECT 2")
-	if !testutils.IsError(err, "expected 1 statement") {
-		t.Errorf("unexpected error %s", err)
+	testData := []struct {
+		sql     string
+		expErr  string
+		expCode string
+	}{
+		// A single statement, with or without a trailing semicolon, still parses.
+		{sql: `SELECT 1`},
+		{sql: `SELECT 1;`},
+
+		// More than one statement is an internal assertion failure, since
+		// ParseOne is only meant to be used on inputs known to hold a single
+		// statement.
+		{
+			sql:     `SELECT 1; SELECT 2`,
+			expErr:  `expected 1 statement, but found 2`,
+			expCode: pgcode.Internal,
+		},
+
+		// Inputs that hold no statement at all are user input errors, so they
+		// must be reported as a syntax error (42601) instead of as an internal
+		// assertion failure with a stack trace (XX000).
+		{sql: ``, expErr: `empty SQL statement`, expCode: pgcode.Syntax},
+		{sql: `   `, expErr: `empty SQL statement`, expCode: pgcode.Syntax},
+		{sql: "\n\t", expErr: `empty SQL statement`, expCode: pgcode.Syntax},
+		{sql: `;`, expErr: `empty SQL statement`, expCode: pgcode.Syntax},
+		{sql: ` ; ; `, expErr: `empty SQL statement`, expCode: pgcode.Syntax},
+		{sql: `-- a comment`, expErr: `empty SQL statement`, expCode: pgcode.Syntax},
+		{sql: `/* a comment */`, expErr: `empty SQL statement`, expCode: pgcode.Syntax},
+		{sql: "; -- a comment\n ;", expErr: `empty SQL statement`, expCode: pgcode.Syntax},
+	}
+
+	for _, d := range testData {
+		t.Run(d.sql, func(t *testing.T) {
+			stmt, err := parser.ParseOne(d.sql)
+			if d.expErr == "" {
+				if err != nil {
+					t.Fatalf("expected success, but found %s", err)
+				}
+				if stmt.AST == nil {
+					t.Fatal("expected a non-nil AST, but found nil")
+				}
+				return
+			}
+			if !testutils.IsError(err, d.expErr) {
+				t.Fatalf("expected error %q, but found %s", d.expErr, err)
+			}
+			if code := pgerror.GetPGCode(err); code != d.expCode {
+				t.Errorf("expected error code %q, but found %q", d.expCode, code)
+			}
+			if stmt.AST != nil {
+				t.Errorf("expected no AST on error, but found %T", stmt.AST)
+			}
+		})
 	}
 }
 
