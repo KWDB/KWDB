@@ -1177,13 +1177,13 @@ uint32_t MMapTagColumnTable::getTagColSize(int col_id) {
   return 0;
 }
 
-void MMapTagColumnTable::getEntityIdGroupId(TagTableRowID row, uint32_t& entity_id, uint32_t& group_id) {
+void MMapTagColumnTable::getEntityIdGroupId(TagTableRowID row, uint32_t& entity_id, uint32_t& group_id, bool check) {
   startRead();
   char* rec_ptr = entityIdStoreAddr(row);
   memcpy(&entity_id, rec_ptr, sizeof(uint32_t));
   memcpy(&group_id, rec_ptr + sizeof(entity_id), sizeof(uint32_t));
   stopRead();
-  if (CheckGroupID(group_id, false) == KStatus::FAIL) {
+  if (check &&CheckGroupID(group_id, false) == KStatus::FAIL) {
     LOG_ERROR("Failed to obtain the vgroup id!");
   }
   return ;

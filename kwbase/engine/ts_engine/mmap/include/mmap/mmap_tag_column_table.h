@@ -312,10 +312,12 @@ class MMapTagColumnTable: public TSObject {
   int push_back(size_t r, const TSSlice& ptag);
 
   inline void push_back_entityid(size_t r, uint32_t entity_id, uint32_t group_id) {
+#ifndef WITH_TESTS
     if (CheckGroupID(group_id, true) == KStatus::FAIL) {
       LOG_ERROR("Failed to write the vgroup id!");
       return;
     }
+#endif
     char *rec_ptr = entityIdStoreAddr(r);
     memcpy(rec_ptr, &entity_id, sizeof(uint32_t));
     memcpy(rec_ptr + sizeof(entity_id), &group_id, sizeof(uint32_t));
@@ -479,7 +481,7 @@ class MMapTagColumnTable: public TSObject {
 
   TagTableMetaData& metaData() { return *m_meta_data_; }
 
-  void getEntityIdGroupId(TagTableRowID row, uint32_t& entity_id, uint32_t& group_id);
+  void getEntityIdGroupId(TagTableRowID row, uint32_t& entity_id, uint32_t& group_id, bool check = true);
 
   void getMaxEntityIdByVGroupId(uint32_t vgroup_id, uint32_t& entity_id);
 

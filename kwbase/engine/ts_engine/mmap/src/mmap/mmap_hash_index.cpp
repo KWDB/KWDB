@@ -120,7 +120,6 @@ int MMapHashIndex::rehash(size_t new_size) {
         return 0;
     }
     LOG_INFO("Hash Index %s rehash, new_size: %lu", filePath().c_str(), new_size);
-    auto start = std::chrono::high_resolution_clock::now();
     bucketsWlock();
     dataWlock();
     // extend size
@@ -155,9 +154,6 @@ int MMapHashIndex::rehash(size_t new_size) {
     metaData().m_bucket_count = m_bucket_count_;
     dataUnlock();
     bucketsUnlock();
-    auto end = std::chrono::high_resolution_clock::now();
-    auto ins_dur = std::chrono::duration_cast<std::chrono::microseconds>(end - start)
-            .count();
     return 0;
 }
 
