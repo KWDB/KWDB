@@ -37,12 +37,10 @@ int TsTableObject::open(const fs::path& table_path, const fs::path& absolute_fil
     getColumnInfo(meta_data_->attribute_offset, meta_data_->cols_num, cols_info_include_dropped_);
     cols_info_exclude_dropped_.clear();
     idx_for_valid_cols_.clear();
-    int offset = 0;
     for (int i = 0; i < cols_info_include_dropped_.size(); ++i) {
       if(!cols_info_include_dropped_[i].isFlag(AINFO_DROPPED)) {
         cols_info_exclude_dropped_.emplace_back(cols_info_include_dropped_[i]);
         idx_for_valid_cols_.emplace_back(i);
-        offset += getDataTypeSize(cols_info_include_dropped_[i].type);
       }
     }
     meta_data_length_ = meta_data_->length;
