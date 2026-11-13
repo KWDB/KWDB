@@ -164,11 +164,6 @@ public domain according to the license information
 (http://www.gutenberg.org/ebooks/53).
 
 
-libunwind (MIT)
-version: v1.8.1
-Copyright (c) 2002 Hewlett-Packard Co.
-
-
 cloud.google.com/go (Apache 2.0)
 version: v0.34.0
 Copyright 2014 Google LLC
