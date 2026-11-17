@@ -24,6 +24,7 @@ select time_bucket_gapfill(k_timestamp,1) as ts, interpolate(max(e3), NULL) from
 select time_bucket_gapfill(k_timestamp,1) as ts, interpolate(max(e3), NULL) from t1 group by ts order by ts limit 2;
 select time_bucket_gapfill(k_timestamp,1) as ts, interpolate(max(e3), NULL) from t1 group by ts order by ts limit 5;
 select time_bucket_gapfill(k_timestamp,1) as ts, interpolate(max(e3), NULL) from t1 group by ts order by ts limit 10;
+select time_bucket_gapfill(k_timestamp,1) as ts, interpolate(max(e3), NULL) from t1 group by 1 order by ts limit 10;
 drop database db1;
 
 create ts database t1;
@@ -50,6 +51,7 @@ select time_bucket_gapfill(k_timestamp,300),interpolate(count(e3),'null') from t
 select time_bucket_gapfill(k_timestamp,300),interpolate(avg(e6),'null'),interpolate(max(e6),'null')from t1.d1 group by time_bucket_gapfill(k_timestamp,300) order by time_bucket_gapfill(k_timestamp,300);
 select time_bucket_gapfill(k_timestamp,300),interpolate(avg(e6),'null'),interpolate(max(e6),Prev)from t1.d1 group by time_bucket_gapfill(k_timestamp,300) order by time_bucket_gapfill(k_timestamp,300);
 select time_bucket_gapfill(k_timestamp,9999999),round(interpolate(avg(e6),null),3) from t1.d1 group by time_bucket_gapfill(k_timestamp,9999999) order by time_bucket_gapfill(k_timestamp,9999999);
+select time_bucket_gapfill(k_timestamp,9999999),round(interpolate(avg(e6),null),3) from t1.d1 group by 1 order by time_bucket_gapfill(k_timestamp,9999999);
 
 -- Expected error
 select time_bucket_gapfill(k_timestamp,'300s') from t1.d1;
