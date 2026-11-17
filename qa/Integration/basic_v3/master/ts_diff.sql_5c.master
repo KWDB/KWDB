@@ -1,6 +1,6 @@
-> SET CLUSTER SETTING ts.rows_per_block.max_limit=100;
-SET CLUSTER SETTING
 > SET CLUSTER SETTING ts.rows_per_block.min_limit=100;
+SET CLUSTER SETTING
+> SET CLUSTER SETTING ts.rows_per_block.max_limit=100;
 SET CLUSTER SETTING
 > drop database test7 CASCADE;
 ERROR: database "test7" does not exist
@@ -1406,7 +1406,27 @@ INSERT 1
   838
   989
 (5 rows)
+> CREATE TS DATABASE IF NOT EXISTS crmin;
+CREATE TS DATABASE
+> CREATE TABLE crmin.public.t (ts TIMESTAMP NOT NULL, v DOUBLE) TAGS (dev VARCHAR(8) NOT NULL) PRIMARY TAGS(dev);
+CREATE TABLE
+> INSERT INTO crmin.public.t VALUES ('2024-01-01 00:00:00', 1.0, 'a'), ('2024-01-01 00:10:00', 2.0, 'a');
+INSERT 2
+> SELECT ts, diff(v) OVER (PARTITION BY dev ORDER BY ts) AS d FROM crmin.public.t ORDER BY ts;
+             ts             | d
+----------------------------+----
+  2024-01-01 00:10:00+00:00 | 1
+(1 row)
+> SELECT count(*) FROM (SELECT diff(v) OVER (PARTITION BY dev ORDER BY ts) FROM crmin.public.t) x;
+  count
+---------
+      1
+(1 row)
 > use defaultdb;
 SET
+> SET CLUSTER SETTING ts.rows_per_block.min_limit=default;
+SET CLUSTER SETTING
+> SET CLUSTER SETTING ts.rows_per_block.max_limit=default;
+SET CLUSTER SETTING
 > DROP DATABASE test_select_diff5 cascade;
 DROP DATABASE
