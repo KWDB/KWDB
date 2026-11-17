@@ -11,6 +11,8 @@
 
 #include <chrono>
 #include <deque>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -2822,6 +2824,162 @@ TEST_F(StreamOperatorTest,
   EXPECT_TRUE(op.is_real_finished_);
 
   pass_through_buffer.Unref();
+}
+namespace {
+
+std::atomic<k_bool> g_callback_running{false};
+std::atomic<k_bool> g_callback_allowed{false};
+std::atomic<k_bool> g_callback_finished{false};
+std::atomic<k_bool> g_close_returned_early{false};
+RouterOutboundOperator* g_callback_owner = nullptr;
+OutboundBuffer* g_callback_buffer = nullptr;
+
+// A real brpc client Channel is what creates bthread's global TaskControl and
+// TimerThread, and brpc never releases them; valgrind reports those blocks as
+// possibly-lost, which trips the leak gate. Only the real-rpc case needs it, so
+// that case is skipped under valgrind (plain builds still exercise it).
+bool RunningOnValgrind() {
+  const char* preload = getenv("LD_PRELOAD");
+  return preload != nullptr && strstr(preload, "vgpreload") != nullptr;
+}
+
+// Stands in for the tail of a brpc send callback, i.e. the
+// "notify_callback_() -> ReceiveNotifyEx() -> wait_cond_.notify_one()" part that
+// runs after pending_rpc_total_ has been decremented. It wakes Close, then stays
+// inside the sink buffer callback long enough for an early teardown to happen,
+// and finally touches the buffer again - the buffer is what Close() resets first,
+// so this is the frame that faults in the crash report.
+void SinkBufferCallbackDuringClose() {
+  g_callback_running = true;
+  while (!g_callback_allowed.load()) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  g_callback_owner->ReceiveNotifyEx();
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  // The production fault: the callback is still inside notify_callback_() while
+  // Close() already dropped the buffer and the operator was destroyed, so this
+  // notify_one() reaches pthread_cond_signal with a garbage condition variable.
+  g_callback_owner->ReceiveNotifyEx();
+  // Fallback touch on the sink buffer itself (Close() resets it first).
+  g_callback_buffer->GetUnfinihedRpc();
+  g_callback_finished = true;
+}
+
+}  // namespace
+
+// Close() must not destroy the sink buffer / operator while a brpc callback is
+// still inside notify_callback_(). The callback is stalled inside the operator
+// between the two ReceiveNotifyEx() calls, so the old Close() (returning as soon
+// as IsFinishedExtra() is true) tears the operator down in the middle of it.
+TEST_F(StreamOperatorTest, RouterOutboundCloseDuringSinkBufferCallback) {
+  if (RunningOnValgrind()) {
+    fprintf(stderr,
+            "[  NOTE  ] RouterOutboundCloseDuringSinkBufferCallback skipped under valgrind: the "
+            "real rpc path creates bthread global state that brpc never releases\n");
+    return;
+  }
+  TNetworkAddress addr;
+  addr.SetHostname("127.0.0.1");
+  addr.SetPort(12345);  // nothing listens here: the send fails and the callback runs
+
+  FragmentDestination destination;
+  destination.query_id = 1;
+  destination.target_node_id = 39;
+  destination.brpc_addr = addr;
+
+  PassThroughChunkBuffer pass_through_buffer(70047);
+  TSOutputRouterSpec spec;
+  TABLE table(1, 128);
+  // The operator lives on its own page so that the teardown below can unmap it:
+  // a Close() that returns too early then makes the callback fault for real
+  // instead of touching freed-but-still-mapped memory.
+  const size_t kOpPage = 4096;
+  ASSERT_LT(sizeof(RouterOutboundOperator), kOpPage);
+  void* op_mem = mmap(nullptr, kOpPage, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  ASSERT_NE(op_mem, MAP_FAILED);
+  RouterOutboundOperator* op = new (op_mem) RouterOutboundOperator(nullptr, &spec, &table);
+  op->part_type_ = TSOutputRouterSpec_Type::TSOutputRouterSpec_Type_PASS_THROUGH;
+
+  // The sink buffer gets its own page too: Close() does buffer_.reset() before it
+  // returns, so releasing the page in the deleter makes a callback that outlives
+  // that reset fault deterministically instead of reading freed-but-mapped memory.
+  const size_t kBufferPage = 4096;
+  ASSERT_LT(sizeof(OutboundBuffer), kBufferPage);
+  void* buffer_mem = mmap(nullptr, kBufferPage, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  ASSERT_NE(buffer_mem, MAP_FAILED);
+  OutboundBuffer* sink_buffer = new (buffer_mem) OutboundBuffer(std::vector<FragmentDestination>{destination}, false);
+  op->buffer_ = std::shared_ptr<OutboundBuffer>(sink_buffer, [buffer_mem, kBufferPage](OutboundBuffer* buf) {
+    buf->~OutboundBuffer();
+    munmap(buffer_mem, kBufferPage);
+  });
+  op->status_.set_status_code(0);
+  op->status_.add_error_msgs("");
+
+  g_callback_owner = op;
+  g_callback_buffer = sink_buffer;
+  g_callback_running = false;
+  g_callback_allowed = false;
+  g_callback_finished = false;
+  g_close_returned_early = false;
+  op->buffer_->SetReceiveNotifyEx(&SinkBufferCallbackDuringClose);
+
+  auto channel = std::make_unique<RouterOutboundOperator::Channel>(op, addr, 1, 4, 39, 6, &pass_through_buffer);
+  channel->SetType(StreamEndpointType::LOCAL);
+  ASSERT_EQ(channel->Init(), KStatus::SUCCESS);
+  op->target_id2channel_.emplace(39, std::move(channel));
+
+  // One rpc is in flight when Close() runs, so its callback lands inside Close().
+  ASSERT_EQ(op->target_id2channel_[39]->CheckRecvrReady(), KStatus::SUCCESS);
+
+  EEIteratorErrCode close_code = EEIteratorErrCode::EE_ERROR;
+  kwdbContext_p close_ctx = &ctx_;
+  std::thread closer([op, close_ctx, &close_code]() {
+    close_code = op->Close(close_ctx);
+    g_close_returned_early = !g_callback_finished.load();
+  });
+
+  // Wait until the callback reached the sink buffer, then give Close() time to
+  // enter its wait before letting the callback continue.
+  while (!g_callback_running.load()) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(30));
+  g_callback_allowed = true;
+  closer.join();
+
+  EXPECT_EQ(close_code, EEIteratorErrCode::EE_OK);
+  // Without the "wait for the running callback" loop Close returns right after
+  // pending_rpc_total_ hits zero, i.e. while the callback is still active.
+  EXPECT_FALSE(g_close_returned_early.load());
+  EXPECT_TRUE(g_callback_finished.load());
+  EXPECT_EQ(op->buffer_, nullptr);
+
+  // Teardown right after Close(), exactly like Processors::Reset. The page is
+  // released so that a callback surviving Close() faults deterministically:
+  // a plain delete() only returns the block to the allocator, where the condition
+  // variable usually still holds a valid pthread_cond_t and notify_one() silently
+  // succeeds instead of crashing.
+  op->~RouterOutboundOperator();
+  ASSERT_EQ(munmap(op_mem, kOpPage), 0);
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  pass_through_buffer.Unref();
+}
+
+// The added wait must not cost anything when nothing is in flight.
+TEST_F(StreamOperatorTest, RouterOutboundCloseWithoutInflightRpcReturnsImmediately) {
+  TSOutputRouterSpec spec;
+  TABLE table(1, 125);
+  RouterOutboundOperator op(nullptr, &spec, &table);
+  op.buffer_ = std::make_shared<OutboundBuffer>(std::vector<FragmentDestination>{}, false);
+  op.status_.set_status_code(0);
+  op.status_.add_error_msgs("");
+
+  auto start = std::chrono::steady_clock::now();
+  EXPECT_EQ(op.Close(&ctx_), EEIteratorErrCode::EE_OK);
+  auto elapsed =
+      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+  EXPECT_LT(elapsed, 1000);
+  EXPECT_EQ(op.buffer_, nullptr);
 }
 
 }  // namespace

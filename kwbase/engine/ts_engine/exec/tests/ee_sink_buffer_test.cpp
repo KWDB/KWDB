@@ -9,10 +9,23 @@
 // MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 // See the Mulan PSL v2 for more details.
 
+#include <any>  // must be parsed before the private/protected redefinition below
+#include <atomic>
+#include <chrono>
+#include <memory>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+#include "gtest/gtest.h"
+// The callback accounting (pending_rpc_total_ / callback_in_flight_) is private
+// implementation state; the ordering between it and operator teardown can only
+// be verified from the inside.
+#define private public
+#define protected public
+#include "ee_op_test_base.h"
 #include "ee_sink_buffer.h"
 
-#include "ee_op_test_base.h"
-#include "gtest/gtest.h"
 
 namespace kwdbts {
 
@@ -77,6 +90,37 @@ TEST_F(OutboundBufferTest, TestConstructor) {
 
   // Test IsFinished - should be true after canceling sinker
   EXPECT_TRUE(buffer.IsFinished());
+}
+
+// A brpc callback keeps running after it drops pending_rpc_total_: it still has
+// to call notify_callback_() (ReceiveNotifyEx() -> wait_cond_.notify_one()) and
+// then leave the callback window. Close() must not treat "pending_rpc_total_ ==
+// 0" as "the callback is done", otherwise it destroys the buffer/operator under
+// a live callback (SIGSEGV in pthread_cond_signal).
+TEST_F(OutboundBufferTest, CallbackFinishedCoversAllInFlightCallbacks) {
+  OutboundBuffer buffer(destinations_, false);
+  EXPECT_TRUE(buffer.CallbackFinished());
+
+  buffer.pending_rpc_total_ = 2;
+
+  // RPC A enters the callback window, then drops its pending count.
+  ++buffer.callback_in_flight_;
+  --buffer.pending_rpc_total_;
+  EXPECT_FALSE(buffer.IsFinishedExtra());
+  EXPECT_FALSE(buffer.CallbackFinished());
+
+  // RPC B enters the callback window, then drops the last pending count:
+  // IsFinishedExtra() becomes true while both callbacks are still active.
+  ++buffer.callback_in_flight_;
+  --buffer.pending_rpc_total_;
+  EXPECT_TRUE(buffer.IsFinishedExtra());
+  EXPECT_FALSE(buffer.CallbackFinished());
+
+  // Each callback leaving the window is counted individually.
+  --buffer.callback_in_flight_;
+  EXPECT_FALSE(buffer.CallbackFinished());
+  --buffer.callback_in_flight_;
+  EXPECT_TRUE(buffer.CallbackFinished());
 }
 
 }  // namespace kwdbts
