@@ -396,6 +396,32 @@ func (sb *statisticsBuilder) colStat(colSet opt.ColSet, e RelExpr) *props.Column
 	case opt.Max1RowOp:
 		return sb.colStatMax1Row(colSet, e.(*Max1RowExpr))
 
+	case opt.TSFillOp:
+		fill := e.(*TSFillExpr)
+		source := colSet.Copy()
+		remapped := false
+		for i, c := range fill.TSFillPrivate.OutputCols {
+			if source.Contains(c) {
+				source.Remove(c)
+				source.Add(fill.SourceCols[i])
+				remapped = true
+			}
+		}
+		inputStat := sb.colStatFromChild(source, fill, 0)
+		stat, _ := fill.Relational().Stats.ColStats.Add(colSet)
+		stat.Cols = colSet
+		// Fill success depends on temporal distribution, bounds and runtime
+		// constants. Retain the source count estimates without inventing a fill
+		// ratio. Its histogram is bound to the source column ID and distribution;
+		// it is usable only when the requested columns are unchanged.
+		stat.DistinctCount = inputStat.DistinctCount
+		stat.NullCount = inputStat.NullCount
+		stat.Histogram = nil
+		if !remapped {
+			stat.Histogram = inputStat.Histogram
+		}
+		return stat
+
 	case opt.OrdinalityOp:
 		return sb.colStatOrdinality(colSet, e.(*OrdinalityExpr))
 

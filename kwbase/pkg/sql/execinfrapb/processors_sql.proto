@@ -1076,3 +1076,28 @@ message CDCPushData {
   optional sqlbase.CDCInstanceType task_type = 2[(gogoproto.nullable) = false];
   repeated bytes  data = 3;
 }
+
+// TSFillSpec transforms final query results; it never reads storage candidates.
+message TSFillSpec {
+  repeated uint32 partition_cols = 1;
+  optional bool has_time_col = 2 [(gogoproto.nullable) = false];
+  optional uint32 time_col = 3 [(gogoproto.nullable) = false];
+  repeated uint32 columns = 4;
+  optional bool aggregate = 5 [(gogoproto.nullable) = false];
+  optional int32 method = 6 [(gogoproto.nullable) = false];
+  optional int64 before_range_ms = 7 [(gogoproto.nullable) = false];
+  optional int64 after_range_ms = 8 [(gogoproto.nullable) = false];
+  optional TSFillConstant constant = 9;
+}
+
+// TSFillConstant preserves source typing; targets are converted at the gateway.
+message TSFillConstant {
+  optional bytes source_type = 1 [(gogoproto.customtype) = "gitee.com/kwbasedb/kwbase/pkg/sql/types.T"];
+  optional bytes source_value = 2;
+  repeated TSFillConstantTarget target_values = 3 [(gogoproto.nullable) = false];
+}
+message TSFillConstantTarget {
+  optional uint32 column = 1 [(gogoproto.nullable) = false];
+  optional bool can_fill = 2 [(gogoproto.nullable) = false];
+  optional bytes value = 3;
+}

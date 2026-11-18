@@ -30,6 +30,7 @@ import (
 	"math"
 	"math/rand"
 	"sort"
+	"strings"
 	"testing"
 
 	"gitee.com/kwbasedb/kwbase/pkg/base"
@@ -937,4 +938,46 @@ func BenchmarkDiskBackedIndexedRowContainer(b *testing.B) {
 		}
 		b.StopTimer()
 	})
+}
+
+// A partial migration owns a disk map and account even before installation.
+// A disk quota failure must release both; Close on the outer container cannot
+// reach this still-local disk container.
+func TestTSFillSpillMigrationFailureCleanup(t *testing.T) {
+	defer leaktest.AfterTest(t)()
+	ctx := context.Background()
+	st := cluster.MakeTestingClusterSettings()
+	evalCtx := tree.MakeTestingEvalContext(st)
+	defer evalCtx.Stop(ctx)
+	engine, _, err := relational.NewTempEngine(ctx, relational.DefaultStorageEngine, base.TempStorageConfig{InMemory: true}, base.DefaultTestStoreSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Close()
+	memoryMonitor := mon.MakeMonitor("fill-test-mem", mon.MemoryResource, nil, nil, -1, math.MaxInt64, st)
+	memoryMonitor.Start(ctx, nil, mon.MakeStandaloneBudget(math.MaxInt64))
+	defer memoryMonitor.Stop(ctx)
+	diskMonitor := mon.MakeMonitor("fill-test-disk", mon.DiskResource, nil, nil, -1, math.MaxInt64, st)
+	diskMonitor.Start(ctx, nil, mon.MakeStandaloneBudget(32768))
+	defer diskMonitor.Stop(ctx)
+	var rc DiskBackedRowContainer
+	rc.Init(sqlbase.ColumnOrdering{{ColIdx: 0, Direction: encoding.Ascending}}, []types.T{*types.Int, *types.String}, &evalCtx, engine, &memoryMonitor, &diskMonitor, 0)
+	defer rc.Close(ctx)
+	for i := 0; i < 2000; i++ {
+		if err := rc.AddRow(ctx, sqlbase.EncDatumRow{{Datum: tree.NewDInt(tree.DInt(i))}, {Datum: tree.NewDString(strings.Repeat("x", 64))}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := rc.SpillToDisk(ctx); err == nil {
+		t.Fatal("expected disk quota failure during migration")
+	}
+	if diskMonitor.MaximumBytes() == 0 {
+		t.Fatal("expected at least one migrated row before quota failure")
+	}
+	if allocated := diskMonitor.AllocBytes(); allocated != 0 {
+		t.Fatalf("failed migration retained %d disk bytes", allocated)
+	}
+	if rc.UsingDisk() {
+		t.Fatal("failed migration transferred ownership")
+	}
 }

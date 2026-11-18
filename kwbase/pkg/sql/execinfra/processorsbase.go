@@ -641,6 +641,20 @@ func (pb *ProcessorBase) Reset() {
 	}
 }
 
+// ResetForProcedure starts a new execution without closing inputs or the output
+// receiver. Callers must release their own execution resources and reset inputs
+// separately. A previous execution may have consumed its drain list or left
+// metadata unread, so resetting only State and Closed is insufficient.
+func (pb *ProcessorBase) ResetForProcedure(inputs []RowSource) {
+	tracing.FinishSpan(pb.span)
+	pb.span = nil
+	pb.Ctx = pb.origCtx
+	pb.trailingMeta = nil
+	pb.inputsToDrain = append(pb.inputsToDrain[:0], inputs...)
+	pb.Closed, pb.State = false, StateRunning
+	pb.Out.SetRowIdx(0)
+}
+
 // procState represents the standard states that a processor can be in. These
 // states are relevant when the processor is using the draining utilities in
 // ProcessorBase.

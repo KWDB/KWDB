@@ -553,3 +553,20 @@
     $projections
     $passthrough
 )
+
+# Discard unused passthrough inputs without deleting the validating TSFill node.
+[PruneTSFillInputCols, Normalize]
+(Project
+    (TSFill $input:* $private:*)
+    $projections:*
+    $passthrough:* &
+        (CanPruneCols
+            $input
+            $needed:(NeededTSFillInputCols
+                $private
+                (UnionCols (ProjectionOuterCols $projections) $passthrough)
+            )
+        )
+)
+=>
+(Project (TSFill (PruneCols $input $needed) $private) $projections $passthrough)

@@ -16,8 +16,9 @@ DETAIL: source SQL:
 select * from ts_db.metric_ts FILL(EXACT)
                               ^
 > select * from ts_db.metric_ts where device_id = 'device1' FILL(EXACT);
-ERROR: the conditions of FILL clause must only be ts col and pTag
-SQLSTATE: 42601
+  k_timestamp | data1 | data2 | data3 | data4 | data5 | data6 | data7 | data8 | data9 | data10 | data11 | device_id | alias
+--------------+-------+-------+-------+-------+-------+-------+-------+-------+-------+--------+--------+-----------+--------
+(0 rows)
 > select * from ts_db.metric_ts where k_timestamp = '2025-12-19 10:00:02.200' FILL(EXACT);
 ERROR: the conditions of FILL clause must only be ts col and pTag
 SQLSTATE: 42601
@@ -26,8 +27,9 @@ SQLSTATE: 42601
 --------------+-------+-------+-------+-------+-------+-------+-------+-------+-------+--------+--------+-----------+--------
 (0 rows)
 > select * from ts_db.metric_ts where device_id = 'device1' and k_timestamp = '2025-12-19 10:00:02.200' and data2=22 FILL(EXACT);
-ERROR: the conditions of FILL clause must only be ts col and pTag
-SQLSTATE: 42601
+  k_timestamp | data1 | data2 | data3 | data4 | data5 | data6 | data7 | data8 | data9 | data10 | data11 | device_id | alias
+--------------+-------+-------+-------+-------+-------+-------+-------+-------+-------+--------+--------+-----------+--------
+(0 rows)
 > select * from ts_db.metric_ts where device_id = 'device1' and k_timestamp = '2025-12-19 10:00:02.200' FILL(EXACT) group by k_timestamp;
 ERROR: at or near "group" with offset 114: syntax error
 SQLSTATE: 42601
@@ -4393,8 +4395,8 @@ CREATE TABLE
 > INSERT INTO select_fill_test.t3 VALUES ('2026-01-01 00:00:00', 1, 1, 10);
 INSERT 1
 > SELECT v FROM select_fill_test.t3 WHERE k_timestamp = '2026-01-01 00:00:00' AND (id, site) IN ((id, site)) FILL (EXACT);
-ERROR: the conditions of PTag must contains single column and constants in FILL clause
-SQLSTATE: 42601
+ERROR: unsupported expression in FILL filter
+SQLSTATE: 0A000
 > CREATE PROCEDURE select_fill_test.bugfix1(t TIMESTAMP, a INT8, b INT8) $$BEGIN SELECT * from select_fill_test.t3 WHERE k_timestamp=t AND (id, site) IN ((a, b)) FILL (EXACT); END $$;
 CREATE PROCEDURE
 > call select_fill_test.bugfix1('2026-01-01 00:00:00', 1, 10);

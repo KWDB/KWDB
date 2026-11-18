@@ -3487,6 +3487,8 @@ func (ef *execFactory) ProcessBljLeftColumns(
 		columns = n.columns
 	case *lookupJoinNode:
 		columns = n.columns
+	case *tsFillNode:
+		columns = n.columns
 	case *ordinalityNode:
 		columns = n.columns
 	case *projectSetNode:
@@ -3697,6 +3699,8 @@ func (ef *execFactory) FindTsScanNode(node exec.Node, mem *memo.Memo) opt.TableI
 		if tableID := ef.FindTsScanNode(n.input, mem); tableID != 0 {
 			return tableID
 		}
+	case *tsFillNode:
+		return ef.FindTsScanNode(n.source, mem)
 	case *ordinalityNode:
 		if tableID := ef.FindTsScanNode(n.source, mem); tableID != 0 {
 			return tableID
@@ -4149,4 +4153,16 @@ func (ef *execFactory) addTsHiddenResultColumns(
 	}
 
 	return resultCols, nil
+}
+
+// ConstructTSFill appends one result column per fill target. Each appended
+// column reuses the source column's result metadata.
+func (ef *execFactory) ConstructTSFill(input exec.Node, info exec.TSFillInfo) (exec.Node, error) {
+	source := input.(planNode)
+	original := planColumns(source)
+	cols := append(sqlbase.ResultColumns(nil), original...)
+	for _, c := range info.Columns {
+		cols = append(cols, original[c])
+	}
+	return &tsFillNode{source: source, columns: cols, Info: info}, nil
 }

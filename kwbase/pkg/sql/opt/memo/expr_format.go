@@ -1265,6 +1265,19 @@ func FormatPrivate(f *ExprFmtCtx, private interface{}, physProps *physical.Requi
 	case *MutationPrivate:
 		fmt.Fprintf(f.Buffer, " %s", tableAlias(f, t.Table))
 
+	case *TSFillPrivate:
+		fmt.Fprintf(
+			f.Buffer,
+			" method=%s aggregate=%t partition=%v time=%d sources=%v outputs=%v before=%dms after=%dms",
+			tree.GetFillTypeString(tree.FillType(t.Method)),
+			t.Aggregate,
+			t.PartitionCols,
+			t.TimeCol,
+			t.SourceCols,
+			t.OutputCols,
+			t.BeforeRangeMillis,
+			t.AfterRangeMillis,
+		)
 	case *OrdinalityPrivate:
 		if !t.Ordering.Any() {
 			fmt.Fprintf(f.Buffer, " ordering=%s", t.Ordering)

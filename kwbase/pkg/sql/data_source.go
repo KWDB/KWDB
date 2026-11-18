@@ -91,6 +91,8 @@ func CheckTsScanNode(plan planNode) bool {
 		return CheckTsScanNode(n.plan)
 	case *explainVecNode:
 		return CheckTsScanNode(n.plan)
+	case *tsFillNode:
+		return CheckTsScanNode(n.source)
 	case *ordinalityNode:
 		return CheckTsScanNode(n.source)
 	case *spoolNode:

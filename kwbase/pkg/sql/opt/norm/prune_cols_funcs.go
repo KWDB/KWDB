@@ -758,3 +758,25 @@ func (c *CustomFuncs) NeededColMapLeft(needed opt.ColSet, set *memo.SetPrivate) 
 func (c *CustomFuncs) NeededColMapRight(needed opt.ColSet, set *memo.SetPrivate) opt.ColSet {
 	return opt.TranslateColSet(needed, set.OutCols, set.RightCols)
 }
+
+// NeededTSFillInputCols protects partition/time identities and original
+// candidate values. The TSFill node itself remains, including when none of its
+// appended values are requested: directional fills still validate timestamps.
+func (c *CustomFuncs) NeededTSFillInputCols(
+	private *memo.TSFillPrivate, needed opt.ColSet,
+) opt.ColSet {
+	result := needed.Copy()
+	for _, col := range private.OutputCols {
+		result.Remove(col)
+	}
+	for _, col := range private.SourceCols {
+		result.Add(col)
+	}
+	for _, col := range private.PartitionCols {
+		result.Add(col)
+	}
+	if private.TimeCol != 0 {
+		result.Add(private.TimeCol)
+	}
+	return result
+}

@@ -526,6 +526,13 @@ func (f *DiskBackedRowContainer) SpillToDisk(ctx context.Context) error {
 		return errors.New("already using disk")
 	}
 	drc := MakeDiskRowContainer(f.diskMonitor, f.mrc.types, f.mrc.ordering, f.engine)
+	// A failed migration still owns a disk map and monitor account.
+	installed := false
+	defer func() {
+		if !installed {
+			drc.Close(ctx)
+		}
+	}()
 	i := f.mrc.NewFinalIterator(ctx)
 	defer i.Close()
 	for i.Rewind(); ; i.Next() {
@@ -547,6 +554,7 @@ func (f *DiskBackedRowContainer) SpillToDisk(ctx context.Context) error {
 	f.src = &drc
 	f.drc = &drc
 	f.spilled = true
+	installed = true
 	return nil
 }
 

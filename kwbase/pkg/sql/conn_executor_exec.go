@@ -2031,7 +2031,7 @@ func (h ConnectionHandler) SendRes(
 func checkPlanNodeType(n planNode) error {
 	switch n.(type) {
 	case *valuesNode, *delayedNode, *scanBufferNode, *setVarNode,
-		*scanNode, *tsScanNode, *groupNode, *joinNode, *projectSetNode,
+		*tsFillNode, *scanNode, *tsScanNode, *groupNode, *joinNode, *projectSetNode,
 		*limitNode, *explainDistSQLNode, *explainPlanNode, *explainVecNode, *sortNode, *unionNode,
 		*distinctNode, *renderNode, *applyJoinNode, *indexJoinNode, *lookupJoinNode, *zigzagJoinNode,
 		*filterNode, *windowNode, *zeroNode, *showTraceNode, *showTraceReplicaNode, *showFingerprintsNode, *unaryNode:

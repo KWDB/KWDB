@@ -115,6 +115,12 @@ func (p *StreamMetadata) Decode() error {
 
 // CreateStream creates a stream node for exec.
 func (p *planner) CreateStream(ctx context.Context, n *tree.CreateStream) (planNode, error) {
+	// Validate FILL before IF NOT EXISTS can short-circuit query validation.
+	if sel, ok := n.Query.Select.(*tree.SelectClause); ok && sel.Fill.FillType != tree.DefaultFillType {
+		if _, err := p.checkStreamQuerySourceTable(ctx, n.Query); err != nil {
+			return nil, err
+		}
+	}
 	found, err := p.findStreamByName(ctx, n.StreamName)
 	if err != nil {
 		return nil, err
