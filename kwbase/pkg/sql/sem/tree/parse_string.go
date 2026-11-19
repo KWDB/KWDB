@@ -26,6 +26,8 @@ package tree
 
 import (
 	"strconv"
+	"strings"
+	"time"
 	"unicode/utf8"
 
 	"gitee.com/kwbasedb/kwbase/pkg/sql/pgwire/pgcode"
@@ -113,7 +115,7 @@ func ParseAndRequireString(t *types.T, s string, ctx ParseTimeContext) (Datum, e
 // TSParseAndRequireString parses s as ts type typ for simple types.
 // It's same like ParseAndRequireString, but only used by import.
 func TSParseAndRequireString(
-	colName string, typ *types.T, s string, ctx ParseTimeContext,
+	colName string, typ *types.T, s string, ctx ParseTimeContext, timezone string,
 ) (Datum, error) {
 	// Typing a string literal constant into some value type.
 	switch typ.Family() {
@@ -148,62 +150,22 @@ func TSParseAndRequireString(
 		}
 		return v, nil
 
-	case types.TimestampFamily:
-		t, err := ParseDTimestamp(ctx, s, TimeFamilyPrecisionToRoundDuration(typ.Precision()))
+	case types.TimestampFamily, types.TimestampTZFamily:
+		precision := TimeFamilyPrecisionToRoundDuration(typ.Precision())
+		s := strings.ReplaceAll(s, "UTC", "")
+		datum, err := ParseDTimestamp(nil, s, precision)
 		if err != nil {
-			i, err1 := strconv.ParseInt(s, 0, 64)
-			if err1 != nil {
-				return DNull, NewDatatypeMismatchError(colName, s, typ.SQLString())
-			}
-			if i < TsMinTimestamp || i > TsMaxTimestamp {
-				return DNull, pgerror.Newf(pgcode.NumericValueOutOfRange,
-					"integer \"%d\" out of range for type %s (column %s)", i, typ.SQLString(), colName)
-			}
-			return NewDInt(DInt(i)), nil
+			return nil, NewDatatypeMismatchError(colName, s, typ.SQLString())
 		}
-		dVal := t.UnixMilli()
-		// check the maximum and minimum value of the timestamp
-		if dVal < TsMinTimestamp || dVal > TsMaxTimestamp {
-			i, err1 := strconv.ParseInt(s, 0, 64)
-			if err1 != nil {
-				return DNull, NewDatatypeMismatchError(colName, s, typ.SQLString())
-			}
-			if i < TsMinTimestamp || i > TsMaxTimestamp {
-				return DNull, pgerror.Newf(pgcode.NumericValueOutOfRange,
-					"integer \"%d\" out of range for type %s (column %s)", i, typ.SQLString(), colName)
-			}
-			return NewDInt(DInt(i)), nil
-		}
-		return NewDInt(DInt(dVal)), nil
-	case types.TimestampTZFamily:
-		t, err := ParseDTimestampTZ(ctx, s, TimeFamilyPrecisionToRoundDuration(typ.Precision()))
+		var dVal *DInt
+		dVal, err = GetTsTimestampWidth(typ, datum, dVal, s, colName, timezone)
 		if err != nil {
-			if err != nil {
-				i, err1 := strconv.ParseInt(s, 0, 64)
-				if err1 != nil {
-					return DNull, NewDatatypeMismatchError(colName, s, typ.SQLString())
-				}
-				if i < TsMinTimestamp || i > TsMaxTimestamp {
-					return DNull, pgerror.Newf(pgcode.NumericValueOutOfRange,
-						"integer \"%d\" out of range for type %s (column %s)", i, typ.SQLString(), colName)
-				}
-				return NewDInt(DInt(i)), nil
-			}
+			return nil, err
 		}
-		dVal := t.UnixMilli()
-		// check the maximum and minimum value of the timestamp
-		if dVal < TsMinTimestamp || dVal > TsMaxTimestamp {
-			i, err1 := strconv.ParseInt(s, 0, 64)
-			if err1 != nil {
-				return DNull, NewDatatypeMismatchError(colName, s, typ.SQLString())
-			}
-			if i < TsMinTimestamp || i > TsMaxTimestamp {
-				return DNull, pgerror.Newf(pgcode.NumericValueOutOfRange,
-					"integer \"%d\" out of range for type %s (column %s)", i, typ.SQLString(), colName)
-			}
-			return NewDInt(DInt(i)), nil
+		if err = CheckTsTimestampWidth(typ, *dVal, s, colName); err != nil {
+			return nil, err
 		}
-		return NewDInt(DInt(dVal)), nil
+		return dVal, nil
 	case types.IntFamily:
 		i, err := strconv.ParseInt(s, 0, 64)
 		if err != nil {
@@ -231,4 +193,67 @@ func TSParseAndRequireString(
 	default:
 		return DNull, NewDatatypeMismatchError(colName, s, typ.SQLString())
 	}
+}
+
+// GetTsTimestampWidth checks that the width (for Timestamp/TimestampTZ) of the value fits the
+// specified column type.
+func GetTsTimestampWidth(
+	typ *types.T, datum Datum, dVal *DInt, rawValue string, colName string, timeZone string,
+) (*DInt, error) {
+	var datumNa int
+	var datumunix, datumunixnao int64
+
+	timeZoneNanoPrecision := 8 * time.Hour.Nanoseconds()
+
+	switch t := datum.(type) {
+	case *DTimestampTZ:
+		datumNa = t.Nanosecond()
+		datumunix = t.Unix()
+		datumunixnao = t.UnixNano()
+	case *DTimestamp:
+		datumNa = t.Nanosecond()
+		datumunix = t.Unix()
+		datumunixnao = t.UnixNano()
+	}
+
+	switch typ.InternalType.Precision {
+	case MilliTimestampWidth, DefaultTimestampWidth:
+		if datumunix < TsMinSecondTimestamp || datumunix > TsMaxSecondTimestamp {
+			return nil, NewValueOutOfRangeError(typ, rawValue, colName)
+		}
+		roundSec := int64(datumNa / 1e6)
+		next := datumNa/1e5 - int(roundSec*10)
+		if next > 4 {
+			// Round up
+			roundSec++
+		}
+		dVal = NewDInt(DInt(datumunix*1e3 + roundSec))
+		if timeZone == "CST" {
+			*dVal -= DInt(timeZoneNanoPrecision / 1e6)
+		}
+	case MicroTimestampWidth:
+		if datumunix < TsMinSecondTimestamp || datumunix > TsMaxSecondTimestamp {
+			return nil, NewValueOutOfRangeError(typ, rawValue, colName)
+		}
+		roundSec := int64(datumNa / 1e3)
+		next := datumNa/1e2 - int(roundSec*10)
+		if next > 4 {
+			roundSec++
+		}
+		dVal = NewDInt(DInt(datumunix*1e6 + roundSec))
+		if timeZone == "CST" {
+			*dVal -= DInt(timeZoneNanoPrecision / 1e3)
+		}
+	case NanoTimestampWidth:
+		if datumunix < 0 || datumunix > TsMaxNanoTimestamp/1e9 {
+			return nil, NewValueOutOfRangeError(typ, rawValue, colName)
+		}
+		dVal = NewDInt(DInt(datumunixnao))
+		if timeZone == "CST" {
+			*dVal -= DInt(timeZoneNanoPrecision)
+		}
+	default:
+		return nil, NewUnexpectedWidthError(typ, colName)
+	}
+	return dVal, nil
 }
