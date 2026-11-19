@@ -63,6 +63,8 @@ func getPlanColumns(plan planNode, mut bool) sqlbase.ResultColumns {
 		return n.columns
 	case *joinNode:
 		return n.columns
+	case *tsFillNode:
+		return n.columns
 	case *ordinalityNode:
 		return n.columns
 	case *renderNode:

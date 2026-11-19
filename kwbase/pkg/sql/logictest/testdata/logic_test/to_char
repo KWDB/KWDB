@@ -1,0 +1,721 @@
+# YYYY/yyyy 4 位年份
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'YYYY');
+----
+ 2025
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'yyyy');
+----
+ 2025
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'YYYY');
+----
+ 2025
+
+query T
+select to_char(date '2025-08-15', 'YYYY');
+----
+ 2025
+
+# YYY/yyy 年份后 3 位
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'YYY');
+----
+ 025
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'yyy');
+----
+ 025
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'YYY');
+----
+ 025
+
+query T
+select to_char(date '2025-08-15', 'YYY');
+----
+ 025
+
+# YY/yy 年份后 2 位
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'YY');
+----
+ 25
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'yy');
+----
+ 25
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'YY');
+----
+ 25
+
+query T
+select to_char(date '2025-08-15', 'YY');
+----
+ 25
+
+# Y/y 年份最后 1 位
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'Y');
+----
+ 5
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'y');
+----
+ 5
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'Y');
+----
+ 5
+
+query T
+select to_char(date '2025-08-15', 'Y');
+----
+ 5
+
+# MM/mm 月份数字（01–12）
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'MM');
+----
+ 08
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'mm');
+----
+ 08
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'MM');
+----
+ 08
+
+query T
+select to_char(date '2025-08-15', 'MM');
+----
+ 08
+
+# DD/dd 月内日期（01–31）
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'DD');
+----
+ 15
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'dd');
+----
+ 15
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'DD');
+----
+ 15
+
+query T
+select to_char(date '2025-08-15', 'DD');
+----
+ 15
+
+# DDD/ddd 年内第几天（001–366）
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'DDD');
+----
+ 227
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'ddd');
+----
+ 227
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'DDD');
+----
+ 227
+
+query T
+select to_char(date '2025-08-15', 'DDD');
+----
+ 227
+
+# MONTH 大写完整月份名，补齐至 9 字符
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'MONTH');
+----
+ AUGUST   
+
+# Month 首字母大写完整月份名，补齐至 9 字符
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'Month');
+----
+ August   
+
+# month 小写完整月份名，补齐至 9 字符
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'month');
+----
+ august   
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'MONTH');
+----
+ AUGUST   
+
+query T
+select to_char(date '2025-08-15', 'Month');
+----
+ August   
+
+# MON 大写月份缩写（英文固定 3 字符）
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'MON');
+----
+ AUG
+
+# Mon 首字母大写月份缩写
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'Mon');
+----
+ Aug
+
+# mon 小写月份缩写
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'mon');
+----
+ aug
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'MON');
+----
+ AUG
+
+query T
+select to_char(date '2025-08-15', 'mon');
+----
+ aug
+
+# DAY 大写完整星期名，补齐至 9 字符
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'DAY');
+----
+ FRIDAY   
+
+# Day 首字母大写完整星期名，补齐至 9 字符
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'Day');
+----
+ Friday   
+
+# day 小写完整星期名，补齐至 9 字符
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'day');
+----
+ friday   
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'DAY');
+----
+ FRIDAY   
+
+query T
+select to_char(date '2025-08-15', 'Day');
+----
+ Friday   
+
+# DY 大写星期缩写（英文固定 3 字符）
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'DY');
+----
+ FRI
+
+# Dy 首字母大写星期缩写
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'Dy');
+----
+ Fri
+
+# dy 小写星期缩写
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'dy');
+----
+ fri
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'DY');
+----
+ FRI
+
+query T
+select to_char(date '2025-08-15', 'dy');
+----
+ fri
+
+# HH24/hh24 小时（00–23，24 小时制）
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'HH24');
+----
+ 14
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'hh24');
+----
+ 14
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'HH24');
+----
+ 06
+
+# date 类型无时间，为 0 点
+query T
+select to_char(date '2025-08-15', 'HH24');
+----
+ 00
+
+# HH12/hh12 小时（01–12，12 小时制）
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'HH12');
+----
+ 02
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'hh12');
+----
+ 02
+
+# 0 点在 12 小时制下为 12
+query T
+select to_char(timestamp '2025-08-15 00:03:09.123456 +08:00', 'HH12');
+----
+ 12
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'HH12');
+----
+ 06
+
+query T
+select to_char(date '2025-08-15', 'HH12');
+----
+ 12
+
+# MI/mi 分钟（00–59）
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'MI');
+----
+ 03
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'mi');
+----
+ 03
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'MI');
+----
+ 03
+
+query T
+select to_char(date '2025-08-15', 'MI');
+----
+ 00
+
+# SS/ss 秒（00–59）
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'SS');
+----
+ 09
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'ss');
+----
+ 09
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'SS');
+----
+ 09
+
+query T
+select to_char(date '2025-08-15', 'SS');
+----
+ 00
+
+# MS/ms 毫秒（000–999）
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'MS');
+----
+ 123
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'ms');
+----
+ 123
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'MS');
+----
+ 123
+
+query T
+select to_char(date '2025-08-15', 'MS');
+----
+ 000
+
+# US/us 微秒（000000–999999）
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'US');
+----
+ 123456
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'us');
+----
+ 123456
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'US');
+----
+ 123456
+
+query T
+select to_char(date '2025-08-15', 'US');
+----
+ 000000
+
+# NS/ns 纳秒（000000000–999999999）
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'NS');
+----
+ 123456000
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'ns');
+----
+ 123456000
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'NS');
+----
+ 123456000
+
+query T
+select to_char(date '2025-08-15', 'NS');
+----
+ 000000000
+
+# SSSS/SSSSS 自午夜起总秒数（0–86399）
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'SSSS');
+----
+ 50589
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'SSSSS');
+----
+ 50589
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'SSSSS');
+----
+ 21789
+
+query T
+select to_char(date '2025-08-15', 'SSSSS');
+----
+ 0
+
+# AM/PM 上午 / 下午标识（大写）
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'PM');
+----
+ PM
+
+query T
+select to_char(timestamp '2025-08-15 09:03:09.123456 +08:00', 'AM');
+----
+ AM
+
+# am/pm 上午 / 下午标识（小写）
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'am');
+----
+ pm
+
+query T
+select to_char(timestamp '2025-08-15 09:03:09.123456 +08:00', 'pm');
+----
+ am
+
+query T
+select to_char(timestamptz '2025-08-15 09:03:09.123456 +08:00', 'AM');
+----
+ AM
+
+query T
+select to_char(date '2025-08-15', 'AM');
+----
+ AM
+
+# ID/id ISO 星期，周一 = 1 ～ 周日 = 7
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'ID');
+----
+ 5
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'id');
+----
+ 5
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'ID');
+----
+ 5
+
+query T
+select to_char(date '2025-08-15', 'ID');
+----
+ 5
+
+# IW ISO 标准周号（01–53），每周从周一开始
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'IW');
+----
+ 33
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'IW');
+----
+ 33
+
+query T
+select to_char(date '2025-08-15', 'IW');
+----
+ 33
+
+# WW 年内第几周（1–53，自然年）
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'WW');
+----
+ 33
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'WW');
+----
+ 33
+
+query T
+select to_char(date '2025-08-15', 'WW');
+----
+ 33
+
+# W 当月第几周（1–5）
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'W');
+----
+ 3
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'W');
+----
+ 3
+
+query T
+select to_char(date '2025-08-15', 'W');
+----
+ 3
+
+# TZH 时区小时偏移，返回会话客户端设置的时区的偏移小时
+statement ok
+set timezone = 'UTC';
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'TZH');
+----
+ +00
+
+statement ok
+set timezone = 'Asia/Shanghai';
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'TZH');
+----
+ +08
+
+# TZ/tz 时区缩写，大写 / 小写，返回会话客户端设置的时区缩写
+statement ok
+set timezone = 'UTC';
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'TZ');
+----
+ UTC
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'tz');
+----
+ utc
+
+statement ok
+set timezone = 'Asia/Shanghai';
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'TZ');
+----
+ CST
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'tz');
+----
+ cst
+
+# ========== 组合模板用例（任意组合 + 最长匹配） ==========
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'YYYY-MM-DD HH24:MI:SS');
+----
+ 2025-08-15 14:03:09
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'MONTH DD, YYYY HH12:MI AM');
+----
+ AUGUST    15, 2025 02:03 PM
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'DY, Mon DD, YY');
+----
+ FRI, Aug 15, 25
+
+statement ok
+set timezone = 'Asia/Shanghai';
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'YYYY-MM-DD TZH TZ');
+----
+ 2025-08-15 +08 CST
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'YYYYMMDDHH24MISS');
+----
+ 20250815140309
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'DayMonthYYYY');
+----
+ Friday   August   2025
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'DD-Mon-YY HH12:MI:SS AM');
+----
+ 15-Aug-25 02:03:09 PM
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'YYMMDD DY');
+----
+ 250815 FRI
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'MONDDYYYYHH24MI');
+----
+AUG1520251403
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'YYYY/MM/DD');
+----
+ 2025/08/15
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'Day, DD MONTH YYYY');
+----
+ Friday   , 15 AUGUST    2025
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'HH24MISSYYYYMMDD');
+----
+ 14030920250815
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'TZH:TZ YYYY-MM-DD');
+----
+ +08:CST 2025-08-15
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'MonDYDD');
+----
+ AugFRI15
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'YYYY年MM月DD日 HH24时MI分SS秒');
+----
+ 2025年08月15日 14时03分09秒
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'AM HH12:MI:SS MON DD');
+----
+ PM 02:03:09 AUG 15
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'YY-DY-HH24');
+----
+ 25-FRI-14
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'DDHH24MIYYYY');
+----
+ 1514032025
+
+query T
+select to_char(timestamptz '2025-08-15 14:03:09.123456 +08:00', 'TZ YYYY Mon DD HH12 AM');
+----
+ CST 2025 Aug 15 02 PM
+
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'month day yy');
+----
+ august    friday    25
+
+ query T
+ select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'MONTHMonthmonthDAYDaydayHH24');
+----
+  AUGUST   August   august   FRIDAY   Friday   friday   14
+
+# 最长匹配专项：HH24 不会被 HH 抢占
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'HH24');
+----
+ 14
+
+# 最长匹配专项：MONTH 优先于 MON
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'MONTH');
+----
+ AUGUST   
+
+# ========== 反向 / 异常用例 ==========
+# 空格式串
+#query T
+#select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', '');
+
+
+# 普通字符与占位符混杂
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'Year: YYYY');
+----
+ 5ear: 2025
+
+# 参数类型错误：输入为字符串
+statement error pq: unknown signature: to_char\(STRING, STRING\)
+select to_char('2025-08-15', 'YYYY');
+
+# 非法格式串
+query T
+select to_char(timestamp '2025-08-15 14:03:09.123456 +08:00', 'AAA123');
+----
+AAA123

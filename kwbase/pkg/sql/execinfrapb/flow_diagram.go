@@ -1332,3 +1332,13 @@ func PrintFill(fill TSFill) string {
 	}
 	return buf.String()
 }
+
+// summary describes the result-set fill boundary without exposing constants.
+func (s *TSFillSpec) summary() (string, []string) {
+	return "TSFill", []string{
+		fmt.Sprintf("Method: %s", tree.GetFillTypeString(tree.FillType(s.Method))),
+		fmt.Sprintf("Aggregate: %t, partition: %v", s.Aggregate, s.PartitionCols),
+		fmt.Sprintf("Time: %t/@%d, sources: %v", s.HasTimeCol, s.TimeCol, s.Columns),
+		fmt.Sprintf("Before: %dms, after: %dms", s.BeforeRangeMs, s.AfterRangeMs),
+	}
+}

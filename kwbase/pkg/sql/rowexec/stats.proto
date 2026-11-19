@@ -152,3 +152,14 @@ message WindowerStats {
 message NoopStats {
   InputStats input_stats = 1 [(gogoproto.nullable) = false];
 }
+
+// TSFillStats describes result-set fill work and its temporary resources.
+message TSFillStats {
+  InputStats input_stats = 1 [(gogoproto.nullable) = false];
+  int64 output_rows = 2;
+  int64 filled_values = 3;
+  int64 partitions = 4;
+  int64 max_allocated_mem = 5;
+  int64 max_allocated_disk = 6;
+  bool spilled = 7;
+}

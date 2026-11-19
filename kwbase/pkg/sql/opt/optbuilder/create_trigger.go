@@ -25,10 +25,17 @@ import (
 // inside trigger definition
 func (b *Builder) buildCreateTrigger(ct *tree.CreateTrigger, inScope *scope) (outScope *scope) {
 	b.DisableMemoReuse = true
+	// Restore the previous flag. Clearing it unconditionally would drop a
+	// trigger bit set by an outer build.
+	wasInsideTrigger := b.insideObjectDef.HasFlags(InsideTriggerDef)
 	b.insideObjectDef.SetFlags(InsideTriggerDef)
 	b.qualifyDataSourceNamesInAST = true
 	defer func() {
-		b.insideObjectDef.ClearFlags(InsideTriggerDef)
+		if wasInsideTrigger {
+			b.insideObjectDef.SetFlags(InsideTriggerDef)
+		} else {
+			b.insideObjectDef.ClearFlags(InsideTriggerDef)
+		}
 		b.qualifyDataSourceNamesInAST = false
 		b.semaCtx.TriggerColHolders.PlaceholderTypesInfo.Types = nil
 

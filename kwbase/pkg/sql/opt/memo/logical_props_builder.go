@@ -2294,3 +2294,27 @@ func (b *logicalPropsBuilder) getCardinality(join RelExpr) float64 {
 		return 0.0
 	}
 }
+
+// buildTSFillProps passes through input cardinality and functional dependencies.
+// Appended columns stay nullable. Non-exact methods can fail at execution, so
+// they are marked as having side effects and cannot be folded away.
+func (b *logicalPropsBuilder) buildTSFillProps(e *TSFillExpr, result *props.Relational) {
+	BuildSharedProps(e, &result.Shared)
+	// Runtime validation and constant-expression errors cannot be optimized away.
+	if e.Method != int(tree.ExactFill) {
+		result.CanHaveSideEffects = true
+	}
+	input := e.Input.Relational()
+	result.OutputCols = input.OutputCols.Copy()
+	for _, c := range e.TSFillPrivate.OutputCols {
+		result.OutputCols.Add(c)
+	}
+	result.NotNullCols = input.NotNullCols.Copy()
+	result.FuncDeps.CopyFrom(&input.FuncDeps)
+	result.Cardinality = input.Cardinality
+	if !b.disableStats {
+		result.Stats.Init(result)
+		result.Stats.Available = input.Stats.Available
+		result.Stats.RowCount = input.Stats.RowCount
+	}
+}

@@ -88,6 +88,8 @@ func planReqOrdering(plan planNode) ReqOrdering {
 
 	case *scanNode:
 		return n.reqOrdering
+	case *tsFillNode:
+		return nil
 	case *ordinalityNode:
 		return n.reqOrdering
 	case *renderNode:

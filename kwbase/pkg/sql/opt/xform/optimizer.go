@@ -1209,7 +1209,7 @@ func walk(expr opt.Expr, res *int) {
 	switch expr.Op() {
 	case opt.AntiJoinOp, opt.AntiJoinApplyOp, opt.BatchLookUpJoinOp, opt.DistinctOnOp, opt.ExceptOp, opt.ExceptAllOp, opt.ExplainOp, opt.ExportOp,
 		opt.FakeRelOp, opt.FullJoinOp, opt.GroupByOp, opt.IndexJoinOp, opt.InnerJoinOp, opt.InnerJoinApplyOp, opt.InsertOp, opt.IntersectOp, opt.IntersectAllOp,
-		opt.LeftJoinOp, opt.LeftJoinApplyOp, opt.LimitOp, opt.LookupJoinOp, opt.Max1RowOp, opt.MergeJoinOp, opt.OffsetOp, opt.OrdinalityOp, opt.ProjectOp,
+		opt.LeftJoinOp, opt.LeftJoinApplyOp, opt.LimitOp, opt.LookupJoinOp, opt.Max1RowOp, opt.MergeJoinOp, opt.OffsetOp, opt.OrdinalityOp, opt.TSFillOp, opt.ProjectOp,
 		opt.ProjectSetOp, opt.RecursiveCTEOp, opt.RightJoinOp, opt.ScalarGroupByOp, opt.ScanOp, opt.SelectOp, opt.SelectIntoOp, opt.SemiJoinOp, opt.SemiJoinApplyOp,
 		opt.SequenceSelectOp, opt.UnionOp, opt.UnionAllOp, opt.ValuesOp, opt.VirtualScanOp, opt.WindowOp, opt.WithOp, opt.WithScanOp, opt.ZigzagJoinOp:
 		// should only check relation expr.
@@ -1315,6 +1315,8 @@ func processRootExpr(root memo.RelExpr, mem *memo.Memo) {
 	case *memo.IndexJoinExpr:
 		processRootExpr(expr.Input, mem)
 	case *memo.LookupJoinExpr:
+		processRootExpr(expr.Input, mem)
+	case *memo.TSFillExpr:
 		processRootExpr(expr.Input, mem)
 	case *memo.OrdinalityExpr:
 		processRootExpr(expr.Input, mem)

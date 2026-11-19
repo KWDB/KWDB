@@ -72,7 +72,6 @@ import (
 // See factory.go and memo.go inside the opt/xform package for more details
 // about the memo structure.
 type Builder struct {
-
 	// -- Control knobs --
 	//
 	// These fields can be set before calling Build to control various aspects of
@@ -105,6 +104,12 @@ type Builder struct {
 
 	factory *norm.Factory
 	stmt    tree.Statement
+
+	// fillRoot is the procedure-body statement whose shape decides whether
+	// result-set FILL is a standalone SELECT. It stays nil for ordinary
+	// statements, where stmt is that root. Trigger compilation keeps the
+	// outer statement instead of replacing it.
+	fillRoot tree.Statement
 
 	ctx        context.Context
 	semaCtx    *tree.SemaContext

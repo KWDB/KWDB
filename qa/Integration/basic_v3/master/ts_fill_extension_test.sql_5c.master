@@ -1,0 +1,2781 @@
+> DROP DATABASE IF EXISTS ts_fill_extension_test CASCADE;
+DROP DATABASE
+> CREATE TS DATABASE ts_fill_extension_test;
+CREATE TS DATABASE
+> USE ts_fill_extension_test;
+SET
+> SET timezone = 'UTC';
+SET
+> CREATE TABLE metric_ts (
+    k_timestamp TIMESTAMPTZ NOT NULL,
+    temperature FLOAT8,
+    humidity FLOAT8,
+    status BOOL
+) TAGS (
+    plant_id VARCHAR(8) NOT NULL,
+    device_id VARCHAR(8) NOT NULL,
+    region VARCHAR(16)
+) PRIMARY TAGS (plant_id, device_id);
+CREATE TABLE
+> INSERT INTO metric_ts VALUES
+('2025-11-26 13:39:00+00:00', 90.0, 35.1, true, '1002', '101', 'Tianjin'),
+('2025-11-26 13:40:00+00:00', NULL, 35.1, true, '1002', '101', 'Tianjin'),
+('2025-11-26 13:42:00+00:00', 90.1, 35.1, true, '1002', '101', 'Tianjin'),
+('2025-11-26 13:43:00+00:00', NULL, NULL, true, '1002', '101', 'Tianjin'),
+('2025-11-26 13:44:00+00:00', NULL, NULL, true, '1002', '101', 'Tianjin'),
+('2025-11-26 13:45:00+00:00', 90.2, 35.2, true, '1002', '101', 'Tianjin'),
+('2025-11-26 13:39:00+00:00', 50.0, 60.0, false, '1002', '102', 'Tianjin'),
+('2025-11-26 13:40:00+00:00', NULL, 60.0, false, '1002', '102', 'Tianjin'),
+('2025-11-26 13:42:00+00:00', 51.0, 61.0, false, '1002', '102', 'Tianjin'),
+('2025-11-26 13:45:00+00:00', 52.0, 62.0, false, '1002', '102', 'Tianjin'),
+('2025-11-26 13:39:00+00:00', 10.0, 20.0, false, '1003', '101', 'Tangshan'),
+('2025-11-26 13:40:00+00:00', NULL, 20.0, false, '1003', '101', 'Tangshan'),
+('2025-11-26 13:42:00+00:00', 11.0, 21.0, false, '1003', '101', 'Tangshan'),
+('2025-11-26 13:45:00+00:00', 12.0, 22.0, false, '1003', '101', 'Tangshan');
+INSERT 14
+> SELECT k_timestamp, region, temperature, status
+FROM metric_ts
+WHERE k_timestamp >= '2025-11-26 13:40:00+00:00'
+  AND k_timestamp <= '2025-11-26 13:44:00+00:00'
+  AND plant_id = '1002' AND device_id = '101'
+FILL(PREVIOUS)
+ORDER BY k_timestamp;
+         k_timestamp        | region  | temperature | status
+----------------------------+---------+-------------+---------
+  2025-11-26 13:40:00+00:00 | Tianjin | NULL        |  true
+  2025-11-26 13:42:00+00:00 | Tianjin |        90.1 |  true
+  2025-11-26 13:43:00+00:00 | Tianjin |        90.1 |  true
+  2025-11-26 13:44:00+00:00 | Tianjin |        90.1 |  true
+(4 rows)
+> SELECT k_timestamp, region, temperature, status
+FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101'
+FILL(PREVIOUS)
+ORDER BY k_timestamp;
+         k_timestamp        | region  | temperature | status
+----------------------------+---------+-------------+---------
+  2025-11-26 13:39:00+00:00 | Tianjin |          90 |  true
+  2025-11-26 13:40:00+00:00 | Tianjin |          90 |  true
+  2025-11-26 13:42:00+00:00 | Tianjin |        90.1 |  true
+  2025-11-26 13:43:00+00:00 | Tianjin |        90.1 |  true
+  2025-11-26 13:44:00+00:00 | Tianjin |        90.1 |  true
+  2025-11-26 13:45:00+00:00 | Tianjin |        90.2 |  true
+(6 rows)
+> SELECT plant_id, device_id, k_timestamp, temperature
+FROM metric_ts
+WHERE plant_id IN ('1002', '1003') AND device_id IN ('101', '102')
+  AND k_timestamp >= '2025-11-26 13:39:00+00:00'
+  AND k_timestamp <= '2025-11-26 13:40:00+00:00'
+FILL(PREVIOUS)
+ORDER BY plant_id, device_id, k_timestamp;
+  plant_id | device_id |        k_timestamp        | temperature
+-----------+-----------+---------------------------+--------------
+  1002     | 101       | 2025-11-26 13:39:00+00:00 |          90
+  1002     | 101       | 2025-11-26 13:40:00+00:00 |          90
+  1002     | 102       | 2025-11-26 13:39:00+00:00 |          50
+  1002     | 102       | 2025-11-26 13:40:00+00:00 |          50
+  1003     | 101       | 2025-11-26 13:39:00+00:00 |          10
+  1003     | 101       | 2025-11-26 13:40:00+00:00 |          10
+(6 rows)
+> SELECT plant_id, device_id, k_timestamp, temperature
+FROM metric_ts
+WHERE plant_id IN ('1002', '1003') AND device_id IN ('101', '102')
+FILL(PREVIOUS)
+ORDER BY plant_id, device_id, k_timestamp;
+  plant_id | device_id |        k_timestamp        | temperature
+-----------+-----------+---------------------------+--------------
+  1002     | 101       | 2025-11-26 13:39:00+00:00 |          90
+  1002     | 101       | 2025-11-26 13:40:00+00:00 |          90
+  1002     | 101       | 2025-11-26 13:42:00+00:00 |        90.1
+  1002     | 101       | 2025-11-26 13:43:00+00:00 |        90.1
+  1002     | 101       | 2025-11-26 13:44:00+00:00 |        90.1
+  1002     | 101       | 2025-11-26 13:45:00+00:00 |        90.2
+  1002     | 102       | 2025-11-26 13:39:00+00:00 |          50
+  1002     | 102       | 2025-11-26 13:40:00+00:00 |          50
+  1002     | 102       | 2025-11-26 13:42:00+00:00 |          51
+  1002     | 102       | 2025-11-26 13:45:00+00:00 |          52
+  1003     | 101       | 2025-11-26 13:39:00+00:00 |          10
+  1003     | 101       | 2025-11-26 13:40:00+00:00 |          10
+  1003     | 101       | 2025-11-26 13:42:00+00:00 |          11
+  1003     | 101       | 2025-11-26 13:45:00+00:00 |          12
+(14 rows)
+> SELECT k_timestamp, temperature
+FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101'
+FILL(PREVIOUS, 60000)
+ORDER BY k_timestamp;
+         k_timestamp        | temperature
+----------------------------+--------------
+  2025-11-26 13:39:00+00:00 |          90
+  2025-11-26 13:40:00+00:00 |          90
+  2025-11-26 13:42:00+00:00 |        90.1
+  2025-11-26 13:43:00+00:00 |        90.1
+  2025-11-26 13:44:00+00:00 | NULL
+  2025-11-26 13:45:00+00:00 |        90.2
+(6 rows)
+> SELECT k_timestamp, temperature
+FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101'
+FILL(PREVIOUS, 0)
+ORDER BY k_timestamp;
+         k_timestamp        | temperature
+----------------------------+--------------
+  2025-11-26 13:39:00+00:00 |          90
+  2025-11-26 13:40:00+00:00 |          90
+  2025-11-26 13:42:00+00:00 |        90.1
+  2025-11-26 13:43:00+00:00 |        90.1
+  2025-11-26 13:44:00+00:00 |        90.1
+  2025-11-26 13:45:00+00:00 |        90.2
+(6 rows)
+> CREATE TABLE strategy_ts (
+    k_timestamp TIMESTAMPTZ NOT NULL,
+    iv INT8,
+    fv FLOAT8,
+    flag BOOL,
+    note VARCHAR(4)
+) TAGS (device_id VARCHAR(8) NOT NULL) PRIMARY TAGS (device_id);
+CREATE TABLE
+> INSERT INTO strategy_ts VALUES
+('2025-11-26 13:00:00+00:00', 0, 0.0, false, 'A', 's1'),
+('2025-11-26 13:01:00+00:00', NULL, NULL, NULL, NULL, 's1'),
+('2025-11-26 13:01:30+00:00', NULL, NULL, NULL, NULL, 's1'),
+('2025-11-26 13:02:00+00:00', NULL, NULL, NULL, NULL, 's1'),
+('2025-11-26 13:03:00+00:00', 10, 1.0, true, 'B', 's1'),
+('2025-11-26 14:00:00+00:00', 1, 1.0, true, '', 's2'),
+('2025-11-26 14:01:00+00:00', NULL, NULL, NULL, NULL, 's2');
+INSERT 7
+> SELECT k_timestamp, iv, fv, flag, note FROM strategy_ts
+WHERE device_id = 's1' FILL(EXACT) ORDER BY k_timestamp;
+         k_timestamp        |  iv  |  fv  | flag  | note
+----------------------------+------+------+-------+-------
+  2025-11-26 13:00:00+00:00 |    0 |    0 | false | A
+  2025-11-26 13:01:00+00:00 | NULL | NULL | NULL  | NULL
+  2025-11-26 13:01:30+00:00 | NULL | NULL | NULL  | NULL
+  2025-11-26 13:02:00+00:00 | NULL | NULL | NULL  | NULL
+  2025-11-26 13:03:00+00:00 |   10 |    1 | true  | B
+(5 rows)
+> SELECT k_timestamp, iv, fv, flag, note FROM strategy_ts
+WHERE device_id = 's1' FILL(PREVIOUS) ORDER BY k_timestamp;
+         k_timestamp        | iv | fv | flag  | note
+----------------------------+----+----+-------+-------
+  2025-11-26 13:00:00+00:00 |  0 |  0 | false | A
+  2025-11-26 13:01:00+00:00 |  0 |  0 | false | A
+  2025-11-26 13:01:30+00:00 |  0 |  0 | false | A
+  2025-11-26 13:02:00+00:00 |  0 |  0 | false | A
+  2025-11-26 13:03:00+00:00 | 10 |  1 | true  | B
+(5 rows)
+> SELECT k_timestamp, iv, fv, flag, note FROM strategy_ts
+WHERE device_id = 's1' FILL(NEXT) ORDER BY k_timestamp;
+         k_timestamp        | iv | fv | flag  | note
+----------------------------+----+----+-------+-------
+  2025-11-26 13:00:00+00:00 |  0 |  0 | false | A
+  2025-11-26 13:01:00+00:00 | 10 |  1 | true  | B
+  2025-11-26 13:01:30+00:00 | 10 |  1 | true  | B
+  2025-11-26 13:02:00+00:00 | 10 |  1 | true  | B
+  2025-11-26 13:03:00+00:00 | 10 |  1 | true  | B
+(5 rows)
+> SELECT k_timestamp, iv, fv, flag, note FROM strategy_ts
+WHERE device_id = 's1' FILL(CLOSER) ORDER BY k_timestamp;
+         k_timestamp        | iv | fv | flag  | note
+----------------------------+----+----+-------+-------
+  2025-11-26 13:00:00+00:00 |  0 |  0 | false | A
+  2025-11-26 13:01:00+00:00 |  0 |  0 | false | A
+  2025-11-26 13:01:30+00:00 |  0 |  0 | false | A
+  2025-11-26 13:02:00+00:00 | 10 |  1 | true  | B
+  2025-11-26 13:03:00+00:00 | 10 |  1 | true  | B
+(5 rows)
+> SELECT k_timestamp, iv, fv, flag, note FROM strategy_ts
+WHERE device_id = 's1' FILL(LINEAR) ORDER BY k_timestamp;
+         k_timestamp        | iv |         fv         | flag  | note
+----------------------------+----+--------------------+-------+-------
+  2025-11-26 13:00:00+00:00 |  0 |                  0 | false | A
+  2025-11-26 13:01:00+00:00 |  3 | 0.3333333333333333 | NULL  | NULL
+  2025-11-26 13:01:30+00:00 |  5 |                0.5 | NULL  | NULL
+  2025-11-26 13:02:00+00:00 |  6 | 0.6666666666666666 | NULL  | NULL
+  2025-11-26 13:03:00+00:00 | 10 |                  1 | true  | B
+(5 rows)
+> SELECT k_timestamp, iv, fv, flag, note FROM strategy_ts
+WHERE device_id = 's1' FILL(CONSTANT, 7) ORDER BY k_timestamp;
+         k_timestamp        | iv | fv | flag  | note
+----------------------------+----+----+-------+-------
+  2025-11-26 13:00:00+00:00 |  0 |  0 | false | A
+  2025-11-26 13:01:00+00:00 |  7 |  7 | NULL  | 7
+  2025-11-26 13:01:30+00:00 |  7 |  7 | NULL  | 7
+  2025-11-26 13:02:00+00:00 |  7 |  7 | NULL  | 7
+  2025-11-26 13:03:00+00:00 | 10 |  1 | true  | B
+(5 rows)
+> SELECT k_timestamp, iv, fv, flag, note FROM strategy_ts
+WHERE device_id = 's2' FILL(CONSTANT, 7) ORDER BY k_timestamp;
+         k_timestamp        | iv | fv | flag | note
+----------------------------+----+----+------+-------
+  2025-11-26 14:00:00+00:00 |  1 |  1 | true |
+  2025-11-26 14:01:00+00:00 |  7 |  7 | NULL | 7
+(2 rows)
+> CREATE TABLE typed_fill_ts (
+    k_timestamp TIMESTAMPTZ NOT NULL,
+    bool_value BOOL,
+    int2_value INT2,
+    int4_value INT4,
+    int8_value INT8,
+    float4_value FLOAT4,
+    float8_value FLOAT8,
+    char_value CHAR(4),
+    nchar_value NCHAR(4),
+    varchar_value VARCHAR(4),
+    nvarchar_value NVARCHAR(4),
+    varbytes_value VARBYTES(4)
+) TAGS (device_id VARCHAR(8) NOT NULL) PRIMARY TAGS (device_id);
+CREATE TABLE
+> INSERT INTO typed_fill_ts VALUES
+('2025-11-26 16:00:00+00:00', false, -2, -4, -8, -1.5, -3.5,
+ 'A', '甲', 'ab', '云', 'a1', 'typed'),
+('2025-11-26 16:01:00+00:00', false, 0, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, NULL, NULL, 'typed'),
+('2025-11-26 16:02:00+00:00', NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, NULL, NULL, 'typed'),
+('2025-11-26 16:03:00+00:00', true, 2, 4, 8, 1.5, 3.5,
+ 'Z', '乙', 'cd', '雨', 'b2', 'typed');
+INSERT 4
+> SELECT k_timestamp, bool_value, int2_value, int4_value, int8_value,
+       float4_value, float8_value, char_value, nchar_value,
+       varchar_value, nvarchar_value, varbytes_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(EXACT) ORDER BY k_timestamp;
+         k_timestamp        | bool_value | int2_value | int4_value | int8_value | float4_value | float8_value | char_value | nchar_value | varchar_value | nvarchar_value | varbytes_value
+----------------------------+------------+------------+------------+------------+--------------+--------------+------------+-------------+---------------+----------------+-----------------
+  2025-11-26 16:00:00+00:00 |   false    |         -2 |         -4 |         -8 |         -1.5 |         -3.5 | A          | 甲          | ab            | 云             | \x6131
+  2025-11-26 16:01:00+00:00 |   false    |          0 | NULL       |       NULL | NULL         | NULL         | NULL       | NULL        | NULL          | NULL           | NULL
+  2025-11-26 16:02:00+00:00 |    NULL    | NULL       | NULL       |       NULL | NULL         | NULL         | NULL       | NULL        | NULL          | NULL           | NULL
+  2025-11-26 16:03:00+00:00 |    true    |          2 |          4 |          8 |          1.5 |          3.5 | Z          | 乙          | cd            | 雨             | \x6232
+(4 rows)
+> SELECT k_timestamp, bool_value, int2_value, int4_value, int8_value,
+       float4_value, float8_value, char_value, nchar_value,
+       varchar_value, nvarchar_value, varbytes_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(PREVIOUS) ORDER BY k_timestamp;
+         k_timestamp        | bool_value | int2_value | int4_value | int8_value | float4_value | float8_value | char_value | nchar_value | varchar_value | nvarchar_value | varbytes_value
+----------------------------+------------+------------+------------+------------+--------------+--------------+------------+-------------+---------------+----------------+-----------------
+  2025-11-26 16:00:00+00:00 |   false    |         -2 |         -4 |         -8 |         -1.5 |         -3.5 | A          | 甲          | ab            | 云             | \x6131
+  2025-11-26 16:01:00+00:00 |   false    |          0 |         -4 |         -8 |         -1.5 |         -3.5 | A          | 甲          | ab            | 云             | \x6131
+  2025-11-26 16:02:00+00:00 |   false    |          0 |         -4 |         -8 |         -1.5 |         -3.5 | A          | 甲          | ab            | 云             | \x6131
+  2025-11-26 16:03:00+00:00 |    true    |          2 |          4 |          8 |          1.5 |          3.5 | Z          | 乙          | cd            | 雨             | \x6232
+(4 rows)
+> SELECT k_timestamp, bool_value, int2_value, int4_value, int8_value,
+       float4_value, float8_value, char_value, nchar_value,
+       varchar_value, nvarchar_value, varbytes_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(NEXT) ORDER BY k_timestamp;
+         k_timestamp        | bool_value | int2_value | int4_value | int8_value | float4_value | float8_value | char_value | nchar_value | varchar_value | nvarchar_value | varbytes_value
+----------------------------+------------+------------+------------+------------+--------------+--------------+------------+-------------+---------------+----------------+-----------------
+  2025-11-26 16:00:00+00:00 |   false    |         -2 |         -4 |         -8 |         -1.5 |         -3.5 | A          | 甲          | ab            | 云             | \x6131
+  2025-11-26 16:01:00+00:00 |   false    |          0 |          4 |          8 |          1.5 |          3.5 | Z          | 乙          | cd            | 雨             | \x6232
+  2025-11-26 16:02:00+00:00 |    true    |          2 |          4 |          8 |          1.5 |          3.5 | Z          | 乙          | cd            | 雨             | \x6232
+  2025-11-26 16:03:00+00:00 |    true    |          2 |          4 |          8 |          1.5 |          3.5 | Z          | 乙          | cd            | 雨             | \x6232
+(4 rows)
+> SELECT k_timestamp, bool_value, int2_value, int4_value, int8_value,
+       float4_value, float8_value, char_value, nchar_value,
+       varchar_value, nvarchar_value, varbytes_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(CLOSER) ORDER BY k_timestamp;
+         k_timestamp        | bool_value | int2_value | int4_value | int8_value | float4_value | float8_value | char_value | nchar_value | varchar_value | nvarchar_value | varbytes_value
+----------------------------+------------+------------+------------+------------+--------------+--------------+------------+-------------+---------------+----------------+-----------------
+  2025-11-26 16:00:00+00:00 |   false    |         -2 |         -4 |         -8 |         -1.5 |         -3.5 | A          | 甲          | ab            | 云             | \x6131
+  2025-11-26 16:01:00+00:00 |   false    |          0 |         -4 |         -8 |         -1.5 |         -3.5 | A          | 甲          | ab            | 云             | \x6131
+  2025-11-26 16:02:00+00:00 |   false    |          0 |          4 |          8 |          1.5 |          3.5 | Z          | 乙          | cd            | 雨             | \x6232
+  2025-11-26 16:03:00+00:00 |    true    |          2 |          4 |          8 |          1.5 |          3.5 | Z          | 乙          | cd            | 雨             | \x6232
+(4 rows)
+> SELECT k_timestamp, bool_value, int2_value, int4_value, int8_value,
+       float4_value, float8_value, char_value, nchar_value,
+       varchar_value, nvarchar_value, varbytes_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(LINEAR) ORDER BY k_timestamp;
+         k_timestamp        | bool_value | int2_value | int4_value | int8_value | float4_value |    float8_value     | char_value | nchar_value | varchar_value | nvarchar_value | varbytes_value
+----------------------------+------------+------------+------------+------------+--------------+---------------------+------------+-------------+---------------+----------------+-----------------
+  2025-11-26 16:00:00+00:00 |   false    |         -2 |         -4 |         -8 |         -1.5 |                -3.5 | A          | 甲          | ab            | 云             | \x6131
+  2025-11-26 16:01:00+00:00 |   false    |          0 |         -1 |         -2 |         -0.5 | -1.1666666666666667 | NULL       | NULL        | NULL          | NULL           | NULL
+  2025-11-26 16:02:00+00:00 |    NULL    |          1 |          1 |          2 |          0.5 |  1.1666666666666667 | NULL       | NULL        | NULL          | NULL           | NULL
+  2025-11-26 16:03:00+00:00 |    true    |          2 |          4 |          8 |          1.5 |                 3.5 | Z          | 乙          | cd            | 雨             | \x6232
+(4 rows)
+> SELECT k_timestamp, bool_value, int2_value, int4_value, int8_value,
+       float4_value, float8_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(CONSTANT, 7) ORDER BY k_timestamp;
+         k_timestamp        | bool_value | int2_value | int4_value | int8_value | float4_value | float8_value
+----------------------------+------------+------------+------------+------------+--------------+---------------
+  2025-11-26 16:00:00+00:00 |   false    |         -2 |         -4 |         -8 |         -1.5 |         -3.5
+  2025-11-26 16:01:00+00:00 |   false    |          0 |          7 |          7 |            7 |            7
+  2025-11-26 16:02:00+00:00 |    NULL    |          7 |          7 |          7 |            7 |            7
+  2025-11-26 16:03:00+00:00 |    true    |          2 |          4 |          8 |          1.5 |          3.5
+(4 rows)
+> SELECT k_timestamp, bool_value, int2_value, int4_value, int8_value,
+       float4_value, float8_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(CONSTANT, true) ORDER BY k_timestamp;
+         k_timestamp        | bool_value | int2_value | int4_value | int8_value | float4_value | float8_value
+----------------------------+------------+------------+------------+------------+--------------+---------------
+  2025-11-26 16:00:00+00:00 |   false    |         -2 |         -4 |         -8 |         -1.5 |         -3.5
+  2025-11-26 16:01:00+00:00 |   false    |          0 | NULL       |       NULL | NULL         | NULL
+  2025-11-26 16:02:00+00:00 |    true    | NULL       | NULL       |       NULL | NULL         | NULL
+  2025-11-26 16:03:00+00:00 |    true    |          2 |          4 |          8 |          1.5 |          3.5
+(4 rows)
+> SELECT k_timestamp, char_value, nchar_value, varchar_value, nvarchar_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(CONSTANT, 'WXYZ') ORDER BY k_timestamp;
+         k_timestamp        | char_value | nchar_value | varchar_value | nvarchar_value
+----------------------------+------------+-------------+---------------+-----------------
+  2025-11-26 16:00:00+00:00 | A          | 甲          | ab            | 云
+  2025-11-26 16:01:00+00:00 | WXYZ       | WXYZ        | WXYZ          | WXYZ
+  2025-11-26 16:02:00+00:00 | WXYZ       | WXYZ        | WXYZ          | WXYZ
+  2025-11-26 16:03:00+00:00 | Z          | 乙          | cd            | 雨
+(4 rows)
+> SELECT k_timestamp, char_value, nchar_value, varchar_value, nvarchar_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(CONSTANT, 'ABCDE') ORDER BY k_timestamp;
+         k_timestamp        | char_value | nchar_value | varchar_value | nvarchar_value
+----------------------------+------------+-------------+---------------+-----------------
+  2025-11-26 16:00:00+00:00 | A          | 甲          | ab            | 云
+  2025-11-26 16:01:00+00:00 | NULL       | NULL        | NULL          | NULL
+  2025-11-26 16:02:00+00:00 | NULL       | NULL        | NULL          | NULL
+  2025-11-26 16:03:00+00:00 | Z          | 乙          | cd            | 雨
+(4 rows)
+> SELECT k_timestamp, char_value, nchar_value, varchar_value, nvarchar_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(CONSTANT, '测测测') ORDER BY k_timestamp;
+         k_timestamp        | char_value | nchar_value | varchar_value | nvarchar_value
+----------------------------+------------+-------------+---------------+-----------------
+  2025-11-26 16:00:00+00:00 | A          | 甲          | ab            | 云
+  2025-11-26 16:01:00+00:00 | NULL       | 测测测      | NULL          | 测测测
+  2025-11-26 16:02:00+00:00 | NULL       | 测测测      | NULL          | 测测测
+  2025-11-26 16:03:00+00:00 | Z          | 乙          | cd            | 雨
+(4 rows)
+> SELECT k_timestamp, varbytes_value FROM typed_fill_ts
+WHERE device_id = 'typed'
+FILL(CONSTANT, CAST('xy' AS VARBYTES)) ORDER BY k_timestamp;
+         k_timestamp        | varbytes_value
+----------------------------+-----------------
+  2025-11-26 16:00:00+00:00 | \x6131
+  2025-11-26 16:01:00+00:00 | \x7879
+  2025-11-26 16:02:00+00:00 | \x7879
+  2025-11-26 16:03:00+00:00 | \x6232
+(4 rows)
+> SELECT k_timestamp, int4_value, float4_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(LINEAR, 60000) ORDER BY k_timestamp;
+         k_timestamp        | int4_value | float4_value
+----------------------------+------------+---------------
+  2025-11-26 16:00:00+00:00 |         -4 |         -1.5
+  2025-11-26 16:01:00+00:00 |         -1 |         -0.5
+  2025-11-26 16:02:00+00:00 | NULL       | NULL
+  2025-11-26 16:03:00+00:00 |          4 |          1.5
+(4 rows)
+> SELECT k_timestamp, device_id,
+       avg(int2_value) AS avg_int2,
+       avg(int4_value) AS avg_int4,
+       avg(int8_value) AS avg_int8,
+       avg(float4_value) AS avg_float4,
+       avg(float8_value) AS avg_float8,
+       count(*) AS row_count
+FROM typed_fill_ts
+GROUP BY k_timestamp, device_id
+FILL(PREVIOUS)
+ORDER BY device_id, k_timestamp;
+         k_timestamp        | device_id | avg_int2 | avg_int4 | avg_int8 | avg_float4 | avg_float8 | row_count
+----------------------------+-----------+----------+----------+----------+------------+------------+------------
+  2025-11-26 16:00:00+00:00 | typed     |       -2 |       -4 |       -8 |       -1.5 |       -3.5 |         1
+  2025-11-26 16:01:00+00:00 | typed     |        0 |       -4 |       -8 |       -1.5 |       -3.5 |         1
+  2025-11-26 16:02:00+00:00 | typed     |        0 |       -4 |       -8 |       -1.5 |       -3.5 |         1
+  2025-11-26 16:03:00+00:00 | typed     |        2 |        4 |        8 |        1.5 |        3.5 |         1
+(4 rows)
+> SELECT k_timestamp,
+       avg(int4_value) AS avg_int4,
+       avg(float4_value) AS avg_float4,
+       avg(float8_value) AS avg_float8
+FROM typed_fill_ts
+GROUP BY k_timestamp, device_id
+FILL(LINEAR)
+ORDER BY device_id, k_timestamp;
+         k_timestamp        |        avg_int4        | avg_float4 |     avg_float8
+----------------------------+------------------------+------------+----------------------
+  2025-11-26 16:00:00+00:00 |                     -4 |       -1.5 |                -3.5
+  2025-11-26 16:01:00+00:00 | -1.3333333333333333333 |       -0.5 | -1.1666666666666667
+  2025-11-26 16:02:00+00:00 |  1.3333333333333333333 |        0.5 |  1.1666666666666667
+  2025-11-26 16:03:00+00:00 |                      4 |        1.5 |                 3.5
+(4 rows)
+> CREATE TABLE integer_linear_ts (
+    k_timestamp TIMESTAMPTZ NOT NULL,
+    value INT8
+) TAGS (device_id VARCHAR(8) NOT NULL) PRIMARY TAGS (device_id);
+CREATE TABLE
+> INSERT INTO integer_linear_ts VALUES
+('2025-11-26 14:59:00+00:00', NULL, 'i1'),
+('2025-11-26 15:00:00+00:00', -1, 'i1'),
+('2025-11-26 15:01:00+00:00', NULL, 'i1'),
+('2025-11-26 15:03:00+00:00', 1, 'i1'),
+('2025-11-26 15:04:00+00:00', NULL, 'i1');
+INSERT 5
+> SELECT k_timestamp, value FROM integer_linear_ts
+WHERE device_id = 'i1' FILL(LINEAR) ORDER BY k_timestamp;
+         k_timestamp        | value
+----------------------------+--------
+  2025-11-26 14:59:00+00:00 |  NULL
+  2025-11-26 15:00:00+00:00 |    -1
+  2025-11-26 15:01:00+00:00 |     0
+  2025-11-26 15:03:00+00:00 |     1
+  2025-11-26 15:04:00+00:00 |  NULL
+(5 rows)
+> CREATE TABLE large_integer_linear_ts (
+    k_timestamp TIMESTAMPTZ NOT NULL,
+    value INT8
+) TAGS (device_id VARCHAR(8) NOT NULL) PRIMARY TAGS (device_id);
+CREATE TABLE
+> INSERT INTO large_integer_linear_ts VALUES
+('2025-11-26 17:00:00+00:00', 9007199254740993, 'large'),
+('2025-11-26 17:01:00+00:00', NULL, 'large'),
+('2025-11-26 17:02:00+00:00', 9007199254740994, 'large'),
+('2025-11-26 17:00:00+00:00', -9223372036854775808, 'extreme'),
+('2025-11-26 17:01:00+00:00', NULL, 'extreme'),
+('2025-11-26 17:02:00+00:00', 9223372036854775807, 'extreme');
+INSERT 6
+> SELECT device_id, k_timestamp, value FROM large_integer_linear_ts
+WHERE device_id IN ('large', 'extreme')
+FILL(LINEAR) ORDER BY device_id, k_timestamp;
+  device_id |        k_timestamp        |        value
+------------+---------------------------+-----------------------
+  extreme   | 2025-11-26 17:00:00+00:00 | -9223372036854775808
+  extreme   | 2025-11-26 17:01:00+00:00 |                    0
+  extreme   | 2025-11-26 17:02:00+00:00 |  9223372036854775807
+  large     | 2025-11-26 17:00:00+00:00 |     9007199254740993
+  large     | 2025-11-26 17:01:00+00:00 |     9007199254740993
+  large     | 2025-11-26 17:02:00+00:00 |     9007199254740994
+(6 rows)
+> CREATE TABLE distance_edge_ts (
+    k_timestamp TIMESTAMPTZ(9) NOT NULL,
+    value INT8
+) TAGS (device_id VARCHAR(8) NOT NULL) PRIMARY TAGS (device_id);
+CREATE TABLE
+> INSERT INTO distance_edge_ts VALUES
+('2025-11-26 17:10:00.000000000+00:00', 10, 'exact'),
+('2025-11-26 17:10:00.001000000+00:00', NULL, 'exact'),
+('2025-11-26 17:10:00.002000000+00:00', 40, 'exact'),
+('2025-11-26 17:10:00.000000000+00:00', 10, 'over'),
+('2025-11-26 17:10:00.001000001+00:00', NULL, 'over'),
+('2025-11-26 17:10:00.002000000+00:00', 40, 'over');
+INSERT 6
+> SELECT device_id, k_timestamp, value FROM distance_edge_ts
+WHERE device_id IN ('exact', 'over')
+FILL(PREVIOUS, 1) ORDER BY k_timestamp DESC, device_id;
+  device_id |             k_timestamp             | value
+------------+-------------------------------------+--------
+  exact     | 2025-11-26 17:10:00.002+00:00       |    40
+  over      | 2025-11-26 17:10:00.002+00:00       |    40
+  over      | 2025-11-26 17:10:00.001000001+00:00 |  NULL
+  exact     | 2025-11-26 17:10:00.001+00:00       |    10
+  exact     | 2025-11-26 17:10:00+00:00           |    10
+  over      | 2025-11-26 17:10:00+00:00           |    10
+(6 rows)
+> SELECT device_id, k_timestamp, value FROM distance_edge_ts
+WHERE device_id IN ('exact', 'over')
+FILL(NEXT, 1) ORDER BY device_id, k_timestamp;
+  device_id |             k_timestamp             | value
+------------+-------------------------------------+--------
+  exact     | 2025-11-26 17:10:00+00:00           |    10
+  exact     | 2025-11-26 17:10:00.001+00:00       |    40
+  exact     | 2025-11-26 17:10:00.002+00:00       |    40
+  over      | 2025-11-26 17:10:00+00:00           |    10
+  over      | 2025-11-26 17:10:00.001000001+00:00 |    40
+  over      | 2025-11-26 17:10:00.002+00:00       |    40
+(6 rows)
+> SELECT device_id, k_timestamp, value FROM distance_edge_ts
+WHERE device_id IN ('exact', 'over')
+FILL(CLOSER, 1) ORDER BY device_id, k_timestamp;
+  device_id |             k_timestamp             | value
+------------+-------------------------------------+--------
+  exact     | 2025-11-26 17:10:00+00:00           |    10
+  exact     | 2025-11-26 17:10:00.001+00:00       |    10
+  exact     | 2025-11-26 17:10:00.002+00:00       |    40
+  over      | 2025-11-26 17:10:00+00:00           |    10
+  over      | 2025-11-26 17:10:00.001000001+00:00 |    40
+  over      | 2025-11-26 17:10:00.002+00:00       |    40
+(6 rows)
+> SELECT device_id, k_timestamp, value FROM distance_edge_ts
+WHERE device_id IN ('exact', 'over')
+FILL(LINEAR, 1, 1) ORDER BY device_id, k_timestamp;
+  device_id |             k_timestamp             | value
+------------+-------------------------------------+--------
+  exact     | 2025-11-26 17:10:00+00:00           |    10
+  exact     | 2025-11-26 17:10:00.001+00:00       |    25
+  exact     | 2025-11-26 17:10:00.002+00:00       |    40
+  over      | 2025-11-26 17:10:00+00:00           |    10
+  over      | 2025-11-26 17:10:00.001000001+00:00 |  NULL
+  over      | 2025-11-26 17:10:00.002+00:00       |    40
+(6 rows)
+> CREATE TABLE nonfinite_fill_ts (
+    k_timestamp TIMESTAMPTZ NOT NULL,
+    marker INT8
+) TAGS (device_id VARCHAR(8) NOT NULL) PRIMARY TAGS (device_id);
+CREATE TABLE
+> INSERT INTO nonfinite_fill_ts VALUES
+('2025-11-26 18:00:00+00:00', 10, 'nan'),
+('2025-11-26 18:01:00+00:00', 0, 'nan'),
+('2025-11-26 18:02:00+00:00', NULL, 'nan'),
+('2025-11-26 18:03:00+00:00', 40, 'nan'),
+('2025-11-26 18:04:00+00:00', NULL, 'nan'),
+('2025-11-26 18:00:00+00:00', 10, 'posinf'),
+('2025-11-26 18:01:00+00:00', 0, 'posinf'),
+('2025-11-26 18:02:00+00:00', NULL, 'posinf'),
+('2025-11-26 18:03:00+00:00', 40, 'posinf'),
+('2025-11-26 18:04:00+00:00', NULL, 'posinf'),
+('2025-11-26 18:00:00+00:00', 10, 'neginf'),
+('2025-11-26 18:01:00+00:00', 0, 'neginf'),
+('2025-11-26 18:02:00+00:00', NULL, 'neginf'),
+('2025-11-26 18:03:00+00:00', 40, 'neginf'),
+('2025-11-26 18:04:00+00:00', NULL, 'neginf');
+INSERT 15
+> SELECT device_id, k_timestamp,
+       sum(CASE WHEN marker = 0 AND device_id = 'nan' THEN 'NaN'::FLOAT8
+                WHEN marker = 0 AND device_id = 'posinf' THEN 'Infinity'::FLOAT8
+                WHEN marker = 0 AND device_id = 'neginf' THEN '-Infinity'::FLOAT8
+                ELSE marker::FLOAT8 END) AS value
+FROM nonfinite_fill_ts
+GROUP BY device_id, k_timestamp
+FILL(EXACT) ORDER BY device_id, k_timestamp;
+  device_id |        k_timestamp        | value
+------------+---------------------------+--------
+  nan       | 2025-11-26 18:00:00+00:00 |    10
+  nan       | 2025-11-26 18:01:00+00:00 | NaN
+  nan       | 2025-11-26 18:02:00+00:00 | NULL
+  nan       | 2025-11-26 18:03:00+00:00 |    40
+  nan       | 2025-11-26 18:04:00+00:00 | NULL
+  neginf    | 2025-11-26 18:00:00+00:00 |    10
+  neginf    | 2025-11-26 18:01:00+00:00 | -Inf
+  neginf    | 2025-11-26 18:02:00+00:00 | NULL
+  neginf    | 2025-11-26 18:03:00+00:00 |    40
+  neginf    | 2025-11-26 18:04:00+00:00 | NULL
+  posinf    | 2025-11-26 18:00:00+00:00 |    10
+  posinf    | 2025-11-26 18:01:00+00:00 | +Inf
+  posinf    | 2025-11-26 18:02:00+00:00 | NULL
+  posinf    | 2025-11-26 18:03:00+00:00 |    40
+  posinf    | 2025-11-26 18:04:00+00:00 | NULL
+(15 rows)
+> SELECT device_id, k_timestamp,
+       sum(CASE WHEN marker = 0 AND device_id = 'nan' THEN 'NaN'::FLOAT8
+                WHEN marker = 0 AND device_id = 'posinf' THEN 'Infinity'::FLOAT8
+                WHEN marker = 0 AND device_id = 'neginf' THEN '-Infinity'::FLOAT8
+                ELSE marker::FLOAT8 END) AS value
+FROM nonfinite_fill_ts
+GROUP BY device_id, k_timestamp
+FILL(PREVIOUS) ORDER BY device_id, k_timestamp;
+  device_id |        k_timestamp        | value
+------------+---------------------------+--------
+  nan       | 2025-11-26 18:00:00+00:00 |    10
+  nan       | 2025-11-26 18:01:00+00:00 | NaN
+  nan       | 2025-11-26 18:02:00+00:00 | NaN
+  nan       | 2025-11-26 18:03:00+00:00 |    40
+  nan       | 2025-11-26 18:04:00+00:00 |    40
+  neginf    | 2025-11-26 18:00:00+00:00 |    10
+  neginf    | 2025-11-26 18:01:00+00:00 | -Inf
+  neginf    | 2025-11-26 18:02:00+00:00 | -Inf
+  neginf    | 2025-11-26 18:03:00+00:00 |    40
+  neginf    | 2025-11-26 18:04:00+00:00 |    40
+  posinf    | 2025-11-26 18:00:00+00:00 |    10
+  posinf    | 2025-11-26 18:01:00+00:00 | +Inf
+  posinf    | 2025-11-26 18:02:00+00:00 | +Inf
+  posinf    | 2025-11-26 18:03:00+00:00 |    40
+  posinf    | 2025-11-26 18:04:00+00:00 |    40
+(15 rows)
+> SELECT device_id, k_timestamp,
+       sum(CASE WHEN marker = 0 AND device_id = 'nan' THEN 'NaN'::FLOAT8
+                WHEN marker = 0 AND device_id = 'posinf' THEN 'Infinity'::FLOAT8
+                WHEN marker = 0 AND device_id = 'neginf' THEN '-Infinity'::FLOAT8
+                ELSE marker::FLOAT8 END) AS value
+FROM nonfinite_fill_ts
+GROUP BY device_id, k_timestamp
+FILL(NEXT) ORDER BY device_id, k_timestamp;
+  device_id |        k_timestamp        | value
+------------+---------------------------+--------
+  nan       | 2025-11-26 18:00:00+00:00 |    10
+  nan       | 2025-11-26 18:01:00+00:00 | NaN
+  nan       | 2025-11-26 18:02:00+00:00 |    40
+  nan       | 2025-11-26 18:03:00+00:00 |    40
+  nan       | 2025-11-26 18:04:00+00:00 | NULL
+  neginf    | 2025-11-26 18:00:00+00:00 |    10
+  neginf    | 2025-11-26 18:01:00+00:00 | -Inf
+  neginf    | 2025-11-26 18:02:00+00:00 |    40
+  neginf    | 2025-11-26 18:03:00+00:00 |    40
+  neginf    | 2025-11-26 18:04:00+00:00 | NULL
+  posinf    | 2025-11-26 18:00:00+00:00 |    10
+  posinf    | 2025-11-26 18:01:00+00:00 | +Inf
+  posinf    | 2025-11-26 18:02:00+00:00 |    40
+  posinf    | 2025-11-26 18:03:00+00:00 |    40
+  posinf    | 2025-11-26 18:04:00+00:00 | NULL
+(15 rows)
+> SELECT device_id, k_timestamp,
+       sum(CASE WHEN marker = 0 AND device_id = 'nan' THEN 'NaN'::FLOAT8
+                WHEN marker = 0 AND device_id = 'posinf' THEN 'Infinity'::FLOAT8
+                WHEN marker = 0 AND device_id = 'neginf' THEN '-Infinity'::FLOAT8
+                ELSE marker::FLOAT8 END) AS value
+FROM nonfinite_fill_ts
+GROUP BY device_id, k_timestamp
+FILL(CLOSER) ORDER BY device_id, k_timestamp;
+  device_id |        k_timestamp        | value
+------------+---------------------------+--------
+  nan       | 2025-11-26 18:00:00+00:00 |    10
+  nan       | 2025-11-26 18:01:00+00:00 | NaN
+  nan       | 2025-11-26 18:02:00+00:00 | NaN
+  nan       | 2025-11-26 18:03:00+00:00 |    40
+  nan       | 2025-11-26 18:04:00+00:00 |    40
+  neginf    | 2025-11-26 18:00:00+00:00 |    10
+  neginf    | 2025-11-26 18:01:00+00:00 | -Inf
+  neginf    | 2025-11-26 18:02:00+00:00 | -Inf
+  neginf    | 2025-11-26 18:03:00+00:00 |    40
+  neginf    | 2025-11-26 18:04:00+00:00 |    40
+  posinf    | 2025-11-26 18:00:00+00:00 |    10
+  posinf    | 2025-11-26 18:01:00+00:00 | +Inf
+  posinf    | 2025-11-26 18:02:00+00:00 | +Inf
+  posinf    | 2025-11-26 18:03:00+00:00 |    40
+  posinf    | 2025-11-26 18:04:00+00:00 |    40
+(15 rows)
+> SELECT device_id, k_timestamp,
+       sum(CASE WHEN marker = 0 AND device_id = 'nan' THEN 'NaN'::FLOAT8
+                WHEN marker = 0 AND device_id = 'posinf' THEN 'Infinity'::FLOAT8
+                WHEN marker = 0 AND device_id = 'neginf' THEN '-Infinity'::FLOAT8
+                ELSE marker::FLOAT8 END) AS value
+FROM nonfinite_fill_ts
+GROUP BY device_id, k_timestamp
+FILL(LINEAR) ORDER BY device_id, k_timestamp;
+  device_id |        k_timestamp        | value
+------------+---------------------------+--------
+  nan       | 2025-11-26 18:00:00+00:00 |    10
+  nan       | 2025-11-26 18:01:00+00:00 | NaN
+  nan       | 2025-11-26 18:02:00+00:00 | NULL
+  nan       | 2025-11-26 18:03:00+00:00 |    40
+  nan       | 2025-11-26 18:04:00+00:00 | NULL
+  neginf    | 2025-11-26 18:00:00+00:00 |    10
+  neginf    | 2025-11-26 18:01:00+00:00 | -Inf
+  neginf    | 2025-11-26 18:02:00+00:00 | NULL
+  neginf    | 2025-11-26 18:03:00+00:00 |    40
+  neginf    | 2025-11-26 18:04:00+00:00 | NULL
+  posinf    | 2025-11-26 18:00:00+00:00 |    10
+  posinf    | 2025-11-26 18:01:00+00:00 | +Inf
+  posinf    | 2025-11-26 18:02:00+00:00 | NULL
+  posinf    | 2025-11-26 18:03:00+00:00 |    40
+  posinf    | 2025-11-26 18:04:00+00:00 | NULL
+(15 rows)
+> SELECT device_id, k_timestamp,
+       sum(CASE WHEN marker = 0 AND device_id = 'nan' THEN 'NaN'::FLOAT8
+                WHEN marker = 0 AND device_id = 'posinf' THEN 'Infinity'::FLOAT8
+                WHEN marker = 0 AND device_id = 'neginf' THEN '-Infinity'::FLOAT8
+                ELSE marker::FLOAT8 END) AS value
+FROM nonfinite_fill_ts
+GROUP BY device_id, k_timestamp
+FILL(CONSTANT, 7) ORDER BY device_id, k_timestamp;
+  device_id |        k_timestamp        | value
+------------+---------------------------+--------
+  nan       | 2025-11-26 18:00:00+00:00 |    10
+  nan       | 2025-11-26 18:01:00+00:00 | NaN
+  nan       | 2025-11-26 18:02:00+00:00 |     7
+  nan       | 2025-11-26 18:03:00+00:00 |    40
+  nan       | 2025-11-26 18:04:00+00:00 |     7
+  neginf    | 2025-11-26 18:00:00+00:00 |    10
+  neginf    | 2025-11-26 18:01:00+00:00 | -Inf
+  neginf    | 2025-11-26 18:02:00+00:00 |     7
+  neginf    | 2025-11-26 18:03:00+00:00 |    40
+  neginf    | 2025-11-26 18:04:00+00:00 |     7
+  posinf    | 2025-11-26 18:00:00+00:00 |    10
+  posinf    | 2025-11-26 18:01:00+00:00 | +Inf
+  posinf    | 2025-11-26 18:02:00+00:00 |     7
+  posinf    | 2025-11-26 18:03:00+00:00 |    40
+  posinf    | 2025-11-26 18:04:00+00:00 |     7
+(15 rows)
+> SELECT k_timestamp, plant_id, device_id,
+       avg(temperature) AS avg_temperature
+FROM metric_ts
+GROUP BY k_timestamp, plant_id, device_id
+FILL(PREVIOUS)
+ORDER BY plant_id, device_id, k_timestamp;
+         k_timestamp        | plant_id | device_id | avg_temperature
+----------------------------+----------+-----------+------------------
+  2025-11-26 13:39:00+00:00 | 1002     | 101       |              90
+  2025-11-26 13:40:00+00:00 | 1002     | 101       |              90
+  2025-11-26 13:42:00+00:00 | 1002     | 101       |            90.1
+  2025-11-26 13:43:00+00:00 | 1002     | 101       |            90.1
+  2025-11-26 13:44:00+00:00 | 1002     | 101       |            90.1
+  2025-11-26 13:45:00+00:00 | 1002     | 101       |            90.2
+  2025-11-26 13:39:00+00:00 | 1002     | 102       |              50
+  2025-11-26 13:40:00+00:00 | 1002     | 102       |              50
+  2025-11-26 13:42:00+00:00 | 1002     | 102       |              51
+  2025-11-26 13:45:00+00:00 | 1002     | 102       |              52
+  2025-11-26 13:39:00+00:00 | 1003     | 101       |              10
+  2025-11-26 13:40:00+00:00 | 1003     | 101       |              10
+  2025-11-26 13:42:00+00:00 | 1003     | 101       |              11
+  2025-11-26 13:45:00+00:00 | 1003     | 101       |              12
+(14 rows)
+> SELECT k_timestamp, avg(temperature) AS avg_temperature
+FROM metric_ts
+GROUP BY k_timestamp, plant_id, device_id
+FILL(PREVIOUS)
+ORDER BY k_timestamp, avg_temperature;
+         k_timestamp        | avg_temperature
+----------------------------+------------------
+  2025-11-26 13:39:00+00:00 |              10
+  2025-11-26 13:39:00+00:00 |              50
+  2025-11-26 13:39:00+00:00 |              90
+  2025-11-26 13:40:00+00:00 |              10
+  2025-11-26 13:40:00+00:00 |              50
+  2025-11-26 13:40:00+00:00 |              90
+  2025-11-26 13:42:00+00:00 |              11
+  2025-11-26 13:42:00+00:00 |              51
+  2025-11-26 13:42:00+00:00 |            90.1
+  2025-11-26 13:43:00+00:00 |            90.1
+  2025-11-26 13:44:00+00:00 |            90.1
+  2025-11-26 13:45:00+00:00 |              12
+  2025-11-26 13:45:00+00:00 |              52
+  2025-11-26 13:45:00+00:00 |            90.2
+(14 rows)
+> SELECT time_bucket(k_timestamp, '1m') AS bucket,
+       plant_id, device_id, avg(temperature) AS avg_temperature
+FROM metric_ts
+GROUP BY 1, plant_id, device_id
+FILL(PREVIOUS)
+ORDER BY plant_id, device_id, bucket;
+           bucket           | plant_id | device_id | avg_temperature
+----------------------------+----------+-----------+------------------
+  2025-11-26 13:39:00+00:00 | 1002     | 101       |              90
+  2025-11-26 13:40:00+00:00 | 1002     | 101       | NULL
+  2025-11-26 13:42:00+00:00 | 1002     | 101       |            90.1
+  2025-11-26 13:43:00+00:00 | 1002     | 101       | NULL
+  2025-11-26 13:44:00+00:00 | 1002     | 101       | NULL
+  2025-11-26 13:45:00+00:00 | 1002     | 101       |            90.2
+  2025-11-26 13:39:00+00:00 | 1002     | 102       |              50
+  2025-11-26 13:40:00+00:00 | 1002     | 102       | NULL
+  2025-11-26 13:42:00+00:00 | 1002     | 102       |              51
+  2025-11-26 13:45:00+00:00 | 1002     | 102       |              52
+  2025-11-26 13:39:00+00:00 | 1003     | 101       |              10
+  2025-11-26 13:40:00+00:00 | 1003     | 101       | NULL
+  2025-11-26 13:42:00+00:00 | 1003     | 101       |              11
+  2025-11-26 13:45:00+00:00 | 1003     | 101       |              12
+(14 rows)
+> SELECT plant_id, device_id,
+       avg(temperature) AS avg_temperature,
+       count(temperature) AS sample_count
+FROM metric_ts
+WHERE k_timestamp = '2025-11-26 13:40:00+00:00'
+GROUP BY plant_id, device_id
+FILL(CONSTANT, 7)
+ORDER BY plant_id, device_id;
+  plant_id | device_id | avg_temperature | sample_count
+-----------+-----------+-----------------+---------------
+  1002     | 101       |               7 |            0
+  1002     | 102       |               7 |            0
+  1003     | 101       |               7 |            0
+(3 rows)
+> SELECT plant_id, device_id,
+       avg(temperature) AS avg_temperature,
+       count(temperature) AS sample_count
+FROM metric_ts
+WHERE k_timestamp = '2025-11-26 13:40:00+00:00'
+GROUP BY plant_id, device_id
+FILL(PREVIOUS)
+ORDER BY plant_id, device_id;
+  plant_id | device_id | avg_temperature | sample_count
+-----------+-----------+-----------------+---------------
+  1002     | 101       | NULL            |            0
+  1002     | 102       | NULL            |            0
+  1003     | 101       | NULL            |            0
+(3 rows)
+> SELECT time_bucket_gapfill(k_timestamp, '1m') AS bucket,
+       plant_id, device_id, avg(temperature) AS avg_temperature
+FROM metric_ts
+WHERE k_timestamp >= '2025-11-26 13:37:00+00:00'
+  AND k_timestamp <= '2025-11-26 13:45:00+00:00'
+  AND plant_id = '1002' AND device_id = '101'
+GROUP BY 1, plant_id, device_id
+FILL(PREVIOUS)
+ORDER BY plant_id, device_id, bucket;
+           bucket           | plant_id | device_id | avg_temperature
+----------------------------+----------+-----------+------------------
+  2025-11-26 13:39:00+00:00 | 1002     | 101       |              90
+  2025-11-26 13:40:00+00:00 | 1002     | 101       |              90
+  2025-11-26 13:41:00+00:00 | 1002     | 101       |              90
+  2025-11-26 13:42:00+00:00 | 1002     | 101       |            90.1
+  2025-11-26 13:43:00+00:00 | 1002     | 101       |            90.1
+  2025-11-26 13:44:00+00:00 | 1002     | 101       |            90.1
+  2025-11-26 13:45:00+00:00 | 1002     | 101       |            90.2
+(7 rows)
+> SELECT time_bucket_gapfill(k_timestamp, '1m') AS bucket,
+       plant_id, device_id, avg(temperature) AS avg_temperature
+FROM metric_ts
+GROUP BY 1, plant_id, device_id
+FILL(PREVIOUS)
+ORDER BY plant_id, device_id, bucket;
+           bucket           | plant_id | device_id | avg_temperature
+----------------------------+----------+-----------+------------------
+  2025-11-26 13:39:00+00:00 | 1002     | 101       |              90
+  2025-11-26 13:40:00+00:00 | 1002     | 101       |              90
+  2025-11-26 13:41:00+00:00 | 1002     | 101       |              90
+  2025-11-26 13:42:00+00:00 | 1002     | 101       |            90.1
+  2025-11-26 13:43:00+00:00 | 1002     | 101       |            90.1
+  2025-11-26 13:44:00+00:00 | 1002     | 101       |            90.1
+  2025-11-26 13:45:00+00:00 | 1002     | 101       |            90.2
+  2025-11-26 13:39:00+00:00 | 1002     | 102       |              50
+  2025-11-26 13:40:00+00:00 | 1002     | 102       |              50
+  2025-11-26 13:41:00+00:00 | 1002     | 102       |              50
+  2025-11-26 13:42:00+00:00 | 1002     | 102       |              51
+  2025-11-26 13:43:00+00:00 | 1002     | 102       |              51
+  2025-11-26 13:44:00+00:00 | 1002     | 102       |              51
+  2025-11-26 13:45:00+00:00 | 1002     | 102       |              52
+  2025-11-26 13:39:00+00:00 | 1003     | 101       |              10
+  2025-11-26 13:40:00+00:00 | 1003     | 101       |              10
+  2025-11-26 13:41:00+00:00 | 1003     | 101       |              10
+  2025-11-26 13:42:00+00:00 | 1003     | 101       |              11
+  2025-11-26 13:43:00+00:00 | 1003     | 101       |              11
+  2025-11-26 13:44:00+00:00 | 1003     | 101       |              11
+  2025-11-26 13:45:00+00:00 | 1003     | 101       |              12
+(21 rows)
+> CREATE TABLE filtered_ts (
+    k_timestamp TIMESTAMPTZ NOT NULL,
+    value INT8,
+    include_row BOOL
+) TAGS (
+    plant_id VARCHAR(8) NOT NULL,
+    device_id VARCHAR(8) NOT NULL,
+    region VARCHAR(16)
+) PRIMARY TAGS (plant_id, device_id);
+CREATE TABLE
+> INSERT INTO filtered_ts VALUES
+('2025-11-26 16:00:00+00:00', 10, true, 'p1', 'd1', 'north'),
+('2025-11-26 16:01:00+00:00', 100, false, 'p1', 'd1', 'north'),
+('2025-11-26 16:02:00+00:00', NULL, true, 'p1', 'd1', 'north'),
+('2025-11-26 16:03:00+00:00', 200, true, 'p1', 'd1', 'south');
+INSERT 4
+> SELECT k_timestamp, value
+FROM filtered_ts
+WHERE plant_id = 'p1' AND device_id = 'd1'
+  AND region = 'north' AND include_row = true
+FILL(PREVIOUS)
+ORDER BY k_timestamp;
+         k_timestamp        | value
+----------------------------+--------
+  2025-11-26 16:00:00+00:00 |    10
+  2025-11-26 16:02:00+00:00 |    10
+  2025-11-26 16:03:00+00:00 |   200
+(3 rows)
+> CREATE TABLE agg_ts (
+    k_timestamp TIMESTAMPTZ NOT NULL,
+    value FLOAT8
+) TAGS (device_id VARCHAR(8) NOT NULL) PRIMARY TAGS (device_id);
+CREATE TABLE
+> INSERT INTO agg_ts VALUES
+('2025-11-26 13:39:05+00:00', 10, 'a1'),
+('2025-11-26 13:39:20+00:00', NULL, 'a1'),
+('2025-11-26 13:39:40+00:00', 30, 'a1'),
+('2025-11-26 13:40:05+00:00', NULL, 'a1'),
+('2025-11-26 13:42:05+00:00', 50, 'a1');
+INSERT 5
+> SELECT time_bucket_gapfill(k_timestamp, '1m') AS bucket,
+       device_id, avg(value) AS avg_value
+FROM agg_ts
+WHERE device_id = 'a1'
+GROUP BY 1, device_id
+FILL(PREVIOUS)
+ORDER BY bucket;
+           bucket           | device_id | avg_value
+----------------------------+-----------+------------
+  2025-11-26 13:39:00+00:00 | a1        |        20
+  2025-11-26 13:40:00+00:00 | a1        |        20
+  2025-11-26 13:41:00+00:00 | a1        |        20
+  2025-11-26 13:42:00+00:00 | a1        |        50
+(4 rows)
+> SELECT time_bucket(k_timestamp, '1m') AS bucket,
+       device_id, avg(value) AS avg_value
+FROM agg_ts
+WHERE device_id = 'a1'
+GROUP BY 1, device_id
+FILL(PREVIOUS)
+ORDER BY bucket;
+           bucket           | device_id | avg_value
+----------------------------+-----------+------------
+  2025-11-26 13:39:00+00:00 | a1        |        20
+  2025-11-26 13:40:00+00:00 | a1        | NULL
+  2025-11-26 13:42:00+00:00 | a1        |        50
+(3 rows)
+> SELECT k_timestamp, temperature FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101'
+  AND k_timestamp = '2025-11-26 13:41:00+00:00'
+FILL(EXACT);
+         k_timestamp        | temperature
+----------------------------+--------------
+  2025-11-26 13:41:00+00:00 | NULL
+(1 row)
+> SELECT k_timestamp, temperature FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101'
+  AND k_timestamp = '2025-11-26 13:41:00+00:00'
+FILL(PREVIOUS);
+         k_timestamp        | temperature
+----------------------------+--------------
+  2025-11-26 13:41:00+00:00 |          90
+(1 row)
+> SELECT k_timestamp, temperature FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101'
+  AND k_timestamp >= '2025-11-26 13:41:00+00:00'
+  AND k_timestamp <= '2025-11-26 13:41:00+00:00'
+FILL(PREVIOUS);
+  k_timestamp | temperature
+--------------+--------------
+(0 rows)
+> SELECT k_timestamp, temperature FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101'
+  AND k_timestamp BETWEEN '2025-11-26 13:41:00+00:00'
+                       AND '2025-11-26 13:41:00+00:00'
+FILL(PREVIOUS);
+  k_timestamp | temperature
+--------------+--------------
+(0 rows)
+> SELECT k_timestamp, plant_id, device_id, avg(temperature) AS avg_temperature
+FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101'
+  AND k_timestamp = '2025-11-26 13:41:00+00:00'
+GROUP BY k_timestamp, plant_id, device_id
+FILL(PREVIOUS);
+  k_timestamp | plant_id | device_id | avg_temperature
+--------------+----------+-----------+------------------
+(0 rows)
+> SELECT plant_id, device_id, k_timestamp, temperature
+FROM metric_ts
+WHERE plant_id = '1002' AND device_id IN ('101', '102')
+  AND k_timestamp = '2025-11-26 13:41:00+00:00'
+FILL(PREVIOUS)
+ORDER BY plant_id, device_id;
+  plant_id | device_id |        k_timestamp        | temperature
+-----------+-----------+---------------------------+--------------
+  1002     | 101       | 2025-11-26 13:41:00+00:00 |          90
+  1002     | 102       | 2025-11-26 13:41:00+00:00 |          50
+(2 rows)
+> SELECT k_timestamp, temperature FROM metric_ts FILL(PREVIOUS);
+ERROR: at or near "fill" with offset 47: syntax error
+SQLSTATE: 42601
+DETAIL: source SQL:
+SELECT k_timestamp, temperature FROM metric_ts FILL(PREVIOUS)
+                                               ^
+> SELECT k_timestamp, temperature FROM metric_ts
+WHERE device_id = '101' FILL(PREVIOUS);
+ERROR: FILL requires WHERE conditions on all primary tags
+SQLSTATE: 42601
+> SELECT k_timestamp, temperature FROM metric_ts
+WHERE k_timestamp = '2025-11-26 13:41:00+00:00' FILL(PREVIOUS);
+ERROR: the conditions of FILL clause must only be ts col and pTag
+SQLSTATE: 42601
+> SELECT k_timestamp, device_id, avg(temperature)
+FROM metric_ts GROUP BY k_timestamp, device_id FILL(PREVIOUS);
+ERROR: FILL GROUP BY must include all primary tags
+SQLSTATE: 0A000
+> SELECT k_timestamp, device_id, avg(temperature)
+FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101'
+GROUP BY k_timestamp, device_id FILL(PREVIOUS);
+ERROR: FILL GROUP BY must include all primary tags
+SQLSTATE: 0A000
+> SELECT time_bucket_gapfill(k_timestamp, '1m') AS bucket,
+       device_id, avg(temperature)
+FROM metric_ts GROUP BY 1, device_id FILL(PREVIOUS);
+ERROR: FILL GROUP BY must include all primary tags
+SQLSTATE: 0A000
+> SELECT temperature + 1 FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101' FILL(PREVIOUS);
+ERROR: FILL projections require direct columns or aggregate results
+SQLSTATE: 0A000
+> SELECT k_timestamp, temperature FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101' FILL(PREVIOUS, -1);
+ERROR: at or near ")" with offset 110: syntax error: before range must be greater than or equal to 0
+SQLSTATE: 42601
+DETAIL: source SQL:
+SELECT k_timestamp, temperature FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101' FILL(PREVIOUS, -1)
+                                                               ^
+> SELECT k_timestamp, temperature FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101' FILL(EXACT, 1000);
+ERROR: at or near "," with offset 103: syntax error
+SQLSTATE: 42601
+DETAIL: source SQL:
+SELECT k_timestamp, temperature FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101' FILL(EXACT, 1000)
+                                                        ^
+HINT: try \h SELECT
+> SELECT k_timestamp, temperature FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101' FILL(CONSTANT, humidity);
+ERROR: CONSTANT FILL: Only constant is supported: humidity
+SQLSTATE: 42601
+> SELECT time_bucket_gapfill(k_timestamp, '1m') AS bucket,
+       plant_id, device_id, interpolate(avg(temperature), PREV)
+FROM metric_ts GROUP BY 1, plant_id, device_id FILL(PREVIOUS);
+ERROR: FILL cannot be combined with interpolate
+SQLSTATE: 0A000
+> SELECT k_timestamp, temperature FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101' FILL(PREVIOUS, 1.5);
+ERROR: at or near "1.5" with offset 108: syntax error
+SQLSTATE: 42601
+DETAIL: source SQL:
+SELECT k_timestamp, temperature FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101' FILL(PREVIOUS, 1.5)
+                                                             ^
+HINT: try \h SELECT
+> SELECT k_timestamp, temperature FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101' FILL(NEXT, 1, 2);
+ERROR: at or near "," with offset 105: syntax error
+SQLSTATE: 42601
+DETAIL: source SQL:
+SELECT k_timestamp, temperature FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101' FILL(NEXT, 1, 2)
+                                                          ^
+HINT: try \h SELECT
+> SELECT k_timestamp, temperature FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101' FILL(LINEAR, 60000, -1);
+ERROR: at or near ")" with offset 115: syntax error: end range must be greater than or equal to 0
+SQLSTATE: 42601
+DETAIL: source SQL:
+SELECT k_timestamp, temperature FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101' FILL(LINEAR, 60000, -1)
+                                                                    ^
+> SELECT k_timestamp, temperature FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101' FILL(CONSTANT, NULL);
+ERROR: CONSTANT FILL: Only constant is supported: NULL
+SQLSTATE: 42601
+> SELECT k_timestamp, temperature FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101'
+FILL(CONSTANT, 'ABCDE') ORDER BY k_timestamp;
+         k_timestamp        | temperature
+----------------------------+--------------
+  2025-11-26 13:39:00+00:00 |          90
+  2025-11-26 13:40:00+00:00 | NULL
+  2025-11-26 13:42:00+00:00 |        90.1
+  2025-11-26 13:43:00+00:00 | NULL
+  2025-11-26 13:44:00+00:00 | NULL
+  2025-11-26 13:45:00+00:00 |        90.2
+(6 rows)
+> SELECT k_timestamp, note FROM strategy_ts
+WHERE device_id = 's1'
+FILL(CONSTANT, 'ABCDE') ORDER BY k_timestamp;
+         k_timestamp        | note
+----------------------------+-------
+  2025-11-26 13:00:00+00:00 | A
+  2025-11-26 13:01:00+00:00 | NULL
+  2025-11-26 13:01:30+00:00 | NULL
+  2025-11-26 13:02:00+00:00 | NULL
+  2025-11-26 13:03:00+00:00 | B
+(5 rows)
+> PREPARE fill_range_q (TIMESTAMPTZ, TIMESTAMPTZ, VARCHAR, VARCHAR) AS
+SELECT k_timestamp, temperature
+FROM metric_ts
+WHERE k_timestamp >= $1 AND k_timestamp <= $2
+  AND plant_id = $3 AND device_id = $4
+FILL(PREVIOUS)
+ORDER BY k_timestamp;
+PREPARE
+> EXECUTE fill_range_q('2025-11-26 13:40:00+00:00',
+                     '2025-11-26 13:44:00+00:00', '1002', '101');
+         k_timestamp        | temperature
+----------------------------+--------------
+  2025-11-26 13:40:00+00:00 | NULL
+  2025-11-26 13:42:00+00:00 |        90.1
+  2025-11-26 13:43:00+00:00 |        90.1
+  2025-11-26 13:44:00+00:00 |        90.1
+(4 rows)
+> EXECUTE fill_range_q('2025-11-26 13:41:00+00:00',
+                     '2025-11-26 13:41:00+00:00', '1002', '101');
+  k_timestamp | temperature
+--------------+--------------
+(0 rows)
+> DEALLOCATE fill_range_q;
+DEALLOCATE
+> CREATE TABLE candidate_ts (
+    k_timestamp TIMESTAMPTZ NOT NULL,
+    v INT8,
+    w INT8,
+    group_key VARCHAR(8)
+) TAGS (device_id VARCHAR(8) NOT NULL, label VARCHAR(8))
+PRIMARY TAGS (device_id);
+CREATE TABLE
+> INSERT INTO candidate_ts VALUES
+('2026-01-01 00:00:04+00:00', 40, NULL, 'a', 'd1', NULL),
+('2026-01-01 00:00:00+00:00', NULL, NULL, 'a', 'd1', NULL),
+('2026-01-01 00:00:02+00:00', NULL, 200, 'a', 'd1', NULL),
+('2026-01-01 00:00:07+00:00', NULL, NULL, 'a', 'd1', NULL),
+('2026-01-01 00:00:01+00:00', 10, NULL, 'a', 'd1', NULL),
+('2026-01-01 00:00:06+00:00', NULL, NULL, 'a', 'd1', NULL),
+('2026-01-01 00:00:05+00:00', NULL, 500, 'a', 'd1', NULL),
+('2026-01-01 00:00:03+00:00', NULL, NULL, 'a', 'd1', NULL),
+('2026-01-01 00:00:01+00:00', 1000, 2000, 'b', 'd2', 'other'),
+('2026-01-01 00:00:03+00:00', NULL, NULL, 'b', 'd2', 'other'),
+('2026-01-01 00:00:00+00:00', NULL, NULL, NULL, 'd3', NULL),
+('2026-01-01 00:00:03+00:00', NULL, NULL, NULL, 'd3', NULL),
+('2026-01-01 00:00:02+00:00', 0, 0, '', 'single', ''),
+('2026-01-01 00:00:02+00:00', NULL, NULL, NULL, 'nullone', NULL);
+INSERT 14
+> SELECT device_id, k_timestamp, v, w, group_key, label FROM candidate_ts
+WHERE device_id IN ('d1', 'd2', 'd3', 'single', 'nullone', 'absent')
+FILL(EXACT) ORDER BY device_id, k_timestamp;
+  device_id |        k_timestamp        |  v   |  w   | group_key | label
+------------+---------------------------+------+------+-----------+--------
+  d1        | 2026-01-01 00:00:00+00:00 | NULL | NULL | a         | NULL
+  d1        | 2026-01-01 00:00:01+00:00 |   10 | NULL | a         | NULL
+  d1        | 2026-01-01 00:00:02+00:00 | NULL |  200 | a         | NULL
+  d1        | 2026-01-01 00:00:03+00:00 | NULL | NULL | a         | NULL
+  d1        | 2026-01-01 00:00:04+00:00 |   40 | NULL | a         | NULL
+  d1        | 2026-01-01 00:00:05+00:00 | NULL |  500 | a         | NULL
+  d1        | 2026-01-01 00:00:06+00:00 | NULL | NULL | a         | NULL
+  d1        | 2026-01-01 00:00:07+00:00 | NULL | NULL | a         | NULL
+  d2        | 2026-01-01 00:00:01+00:00 | 1000 | 2000 | b         | other
+  d2        | 2026-01-01 00:00:03+00:00 | NULL | NULL | b         | other
+  d3        | 2026-01-01 00:00:00+00:00 | NULL | NULL | NULL      | NULL
+  d3        | 2026-01-01 00:00:03+00:00 | NULL | NULL | NULL      | NULL
+  nullone   | 2026-01-01 00:00:02+00:00 | NULL | NULL | NULL      | NULL
+  single    | 2026-01-01 00:00:02+00:00 |    0 |    0 |           |
+(14 rows)
+> SELECT device_id, k_timestamp, v, w, group_key, label FROM candidate_ts
+WHERE device_id IN ('d1', 'd2', 'd3', 'single', 'nullone', 'absent')
+FILL(PREVIOUS) ORDER BY device_id, k_timestamp;
+  device_id |        k_timestamp        |  v   |  w   | group_key | label
+------------+---------------------------+------+------+-----------+--------
+  d1        | 2026-01-01 00:00:00+00:00 | NULL | NULL | a         | NULL
+  d1        | 2026-01-01 00:00:01+00:00 |   10 | NULL | a         | NULL
+  d1        | 2026-01-01 00:00:02+00:00 |   10 |  200 | a         | NULL
+  d1        | 2026-01-01 00:00:03+00:00 |   10 |  200 | a         | NULL
+  d1        | 2026-01-01 00:00:04+00:00 |   40 |  200 | a         | NULL
+  d1        | 2026-01-01 00:00:05+00:00 |   40 |  500 | a         | NULL
+  d1        | 2026-01-01 00:00:06+00:00 |   40 |  500 | a         | NULL
+  d1        | 2026-01-01 00:00:07+00:00 |   40 |  500 | a         | NULL
+  d2        | 2026-01-01 00:00:01+00:00 | 1000 | 2000 | b         | other
+  d2        | 2026-01-01 00:00:03+00:00 | 1000 | 2000 | b         | other
+  d3        | 2026-01-01 00:00:00+00:00 | NULL | NULL | NULL      | NULL
+  d3        | 2026-01-01 00:00:03+00:00 | NULL | NULL | NULL      | NULL
+  nullone   | 2026-01-01 00:00:02+00:00 | NULL | NULL | NULL      | NULL
+  single    | 2026-01-01 00:00:02+00:00 |    0 |    0 |           |
+(14 rows)
+> SELECT device_id, k_timestamp, v, w, group_key, label FROM candidate_ts
+WHERE device_id IN ('d1', 'd2', 'd3', 'single', 'nullone', 'absent')
+FILL(NEXT) ORDER BY device_id, k_timestamp;
+  device_id |        k_timestamp        |  v   |  w   | group_key | label
+------------+---------------------------+------+------+-----------+--------
+  d1        | 2026-01-01 00:00:00+00:00 |   10 |  200 | a         | NULL
+  d1        | 2026-01-01 00:00:01+00:00 |   10 |  200 | a         | NULL
+  d1        | 2026-01-01 00:00:02+00:00 |   40 |  200 | a         | NULL
+  d1        | 2026-01-01 00:00:03+00:00 |   40 |  500 | a         | NULL
+  d1        | 2026-01-01 00:00:04+00:00 |   40 |  500 | a         | NULL
+  d1        | 2026-01-01 00:00:05+00:00 | NULL |  500 | a         | NULL
+  d1        | 2026-01-01 00:00:06+00:00 | NULL | NULL | a         | NULL
+  d1        | 2026-01-01 00:00:07+00:00 | NULL | NULL | a         | NULL
+  d2        | 2026-01-01 00:00:01+00:00 | 1000 | 2000 | b         | other
+  d2        | 2026-01-01 00:00:03+00:00 | NULL | NULL | b         | other
+  d3        | 2026-01-01 00:00:00+00:00 | NULL | NULL | NULL      | NULL
+  d3        | 2026-01-01 00:00:03+00:00 | NULL | NULL | NULL      | NULL
+  nullone   | 2026-01-01 00:00:02+00:00 | NULL | NULL | NULL      | NULL
+  single    | 2026-01-01 00:00:02+00:00 |    0 |    0 |           |
+(14 rows)
+> SELECT device_id, k_timestamp, v, w, group_key, label FROM candidate_ts
+WHERE device_id IN ('d1', 'd2', 'd3', 'single', 'nullone', 'absent')
+FILL(CLOSER) ORDER BY device_id, k_timestamp;
+  device_id |        k_timestamp        |  v   |  w   | group_key | label
+------------+---------------------------+------+------+-----------+--------
+  d1        | 2026-01-01 00:00:00+00:00 |   10 |  200 | a         | NULL
+  d1        | 2026-01-01 00:00:01+00:00 |   10 |  200 | a         | NULL
+  d1        | 2026-01-01 00:00:02+00:00 |   10 |  200 | a         | NULL
+  d1        | 2026-01-01 00:00:03+00:00 |   40 |  200 | a         | NULL
+  d1        | 2026-01-01 00:00:04+00:00 |   40 |  500 | a         | NULL
+  d1        | 2026-01-01 00:00:05+00:00 |   40 |  500 | a         | NULL
+  d1        | 2026-01-01 00:00:06+00:00 |   40 |  500 | a         | NULL
+  d1        | 2026-01-01 00:00:07+00:00 |   40 |  500 | a         | NULL
+  d2        | 2026-01-01 00:00:01+00:00 | 1000 | 2000 | b         | other
+  d2        | 2026-01-01 00:00:03+00:00 | 1000 | 2000 | b         | other
+  d3        | 2026-01-01 00:00:00+00:00 | NULL | NULL | NULL      | NULL
+  d3        | 2026-01-01 00:00:03+00:00 | NULL | NULL | NULL      | NULL
+  nullone   | 2026-01-01 00:00:02+00:00 | NULL | NULL | NULL      | NULL
+  single    | 2026-01-01 00:00:02+00:00 |    0 |    0 |           |
+(14 rows)
+> SELECT device_id, k_timestamp, v, w, group_key, label FROM candidate_ts
+WHERE device_id IN ('d1', 'd2', 'd3', 'single', 'nullone', 'absent')
+FILL(LINEAR) ORDER BY device_id, k_timestamp;
+  device_id |        k_timestamp        |  v   |  w   | group_key | label
+------------+---------------------------+------+------+-----------+--------
+  d1        | 2026-01-01 00:00:00+00:00 | NULL | NULL | a         | NULL
+  d1        | 2026-01-01 00:00:01+00:00 |   10 | NULL | a         | NULL
+  d1        | 2026-01-01 00:00:02+00:00 |   20 |  200 | a         | NULL
+  d1        | 2026-01-01 00:00:03+00:00 |   30 |  300 | a         | NULL
+  d1        | 2026-01-01 00:00:04+00:00 |   40 |  400 | a         | NULL
+  d1        | 2026-01-01 00:00:05+00:00 | NULL |  500 | a         | NULL
+  d1        | 2026-01-01 00:00:06+00:00 | NULL | NULL | a         | NULL
+  d1        | 2026-01-01 00:00:07+00:00 | NULL | NULL | a         | NULL
+  d2        | 2026-01-01 00:00:01+00:00 | 1000 | 2000 | b         | other
+  d2        | 2026-01-01 00:00:03+00:00 | NULL | NULL | b         | other
+  d3        | 2026-01-01 00:00:00+00:00 | NULL | NULL | NULL      | NULL
+  d3        | 2026-01-01 00:00:03+00:00 | NULL | NULL | NULL      | NULL
+  nullone   | 2026-01-01 00:00:02+00:00 | NULL | NULL | NULL      | NULL
+  single    | 2026-01-01 00:00:02+00:00 |    0 |    0 |           |
+(14 rows)
+> SELECT device_id, k_timestamp, v, w, group_key, label FROM candidate_ts
+WHERE device_id IN ('d1', 'd2', 'd3', 'single', 'nullone', 'absent')
+FILL(CONSTANT, 7) ORDER BY device_id, k_timestamp;
+  device_id |        k_timestamp        |  v   |  w   | group_key | label
+------------+---------------------------+------+------+-----------+--------
+  d1        | 2026-01-01 00:00:00+00:00 |    7 |    7 | a         | NULL
+  d1        | 2026-01-01 00:00:01+00:00 |   10 |    7 | a         | NULL
+  d1        | 2026-01-01 00:00:02+00:00 |    7 |  200 | a         | NULL
+  d1        | 2026-01-01 00:00:03+00:00 |    7 |    7 | a         | NULL
+  d1        | 2026-01-01 00:00:04+00:00 |   40 |    7 | a         | NULL
+  d1        | 2026-01-01 00:00:05+00:00 |    7 |  500 | a         | NULL
+  d1        | 2026-01-01 00:00:06+00:00 |    7 |    7 | a         | NULL
+  d1        | 2026-01-01 00:00:07+00:00 |    7 |    7 | a         | NULL
+  d2        | 2026-01-01 00:00:01+00:00 | 1000 | 2000 | b         | other
+  d2        | 2026-01-01 00:00:03+00:00 |    7 |    7 | b         | other
+  d3        | 2026-01-01 00:00:00+00:00 |    7 |    7 | 7         | NULL
+  d3        | 2026-01-01 00:00:03+00:00 |    7 |    7 | 7         | NULL
+  nullone   | 2026-01-01 00:00:02+00:00 |    7 |    7 | 7         | NULL
+  single    | 2026-01-01 00:00:02+00:00 |    0 |    0 |           |
+(14 rows)
+> SELECT k_timestamp, v, w FROM candidate_ts WHERE device_id = 'd1'
+FILL(PREVIOUS, 1000) ORDER BY k_timestamp;
+         k_timestamp        |  v   |  w
+----------------------------+------+-------
+  2026-01-01 00:00:00+00:00 | NULL | NULL
+  2026-01-01 00:00:01+00:00 |   10 | NULL
+  2026-01-01 00:00:02+00:00 |   10 |  200
+  2026-01-01 00:00:03+00:00 | NULL |  200
+  2026-01-01 00:00:04+00:00 |   40 | NULL
+  2026-01-01 00:00:05+00:00 |   40 |  500
+  2026-01-01 00:00:06+00:00 | NULL |  500
+  2026-01-01 00:00:07+00:00 | NULL | NULL
+(8 rows)
+> SELECT k_timestamp, v, w FROM candidate_ts WHERE device_id = 'd1'
+FILL(NEXT, 1000) ORDER BY k_timestamp;
+         k_timestamp        |  v   |  w
+----------------------------+------+-------
+  2026-01-01 00:00:00+00:00 |   10 | NULL
+  2026-01-01 00:00:01+00:00 |   10 |  200
+  2026-01-01 00:00:02+00:00 | NULL |  200
+  2026-01-01 00:00:03+00:00 |   40 | NULL
+  2026-01-01 00:00:04+00:00 |   40 |  500
+  2026-01-01 00:00:05+00:00 | NULL |  500
+  2026-01-01 00:00:06+00:00 | NULL | NULL
+  2026-01-01 00:00:07+00:00 | NULL | NULL
+(8 rows)
+> SELECT k_timestamp, v, w FROM candidate_ts WHERE device_id = 'd1'
+FILL(CLOSER, 1000) ORDER BY k_timestamp;
+         k_timestamp        |  v   |  w
+----------------------------+------+-------
+  2026-01-01 00:00:00+00:00 |   10 | NULL
+  2026-01-01 00:00:01+00:00 |   10 |  200
+  2026-01-01 00:00:02+00:00 |   10 |  200
+  2026-01-01 00:00:03+00:00 |   40 |  200
+  2026-01-01 00:00:04+00:00 |   40 |  500
+  2026-01-01 00:00:05+00:00 |   40 |  500
+  2026-01-01 00:00:06+00:00 | NULL |  500
+  2026-01-01 00:00:07+00:00 | NULL | NULL
+(8 rows)
+> SELECT k_timestamp, v, w FROM candidate_ts WHERE device_id = 'd1'
+FILL(LINEAR, 1000) ORDER BY k_timestamp;
+         k_timestamp        |  v   |  w
+----------------------------+------+-------
+  2026-01-01 00:00:00+00:00 | NULL | NULL
+  2026-01-01 00:00:01+00:00 |   10 | NULL
+  2026-01-01 00:00:02+00:00 |   20 |  200
+  2026-01-01 00:00:03+00:00 | NULL |  300
+  2026-01-01 00:00:04+00:00 |   40 | NULL
+  2026-01-01 00:00:05+00:00 | NULL |  500
+  2026-01-01 00:00:06+00:00 | NULL | NULL
+  2026-01-01 00:00:07+00:00 | NULL | NULL
+(8 rows)
+> SELECT k_timestamp, v, w FROM candidate_ts WHERE device_id = 'd1'
+FILL(LINEAR, 0, 1000) ORDER BY k_timestamp;
+         k_timestamp        |  v   |  w
+----------------------------+------+-------
+  2026-01-01 00:00:00+00:00 | NULL | NULL
+  2026-01-01 00:00:01+00:00 |   10 | NULL
+  2026-01-01 00:00:02+00:00 | NULL |  200
+  2026-01-01 00:00:03+00:00 |   30 | NULL
+  2026-01-01 00:00:04+00:00 |   40 |  400
+  2026-01-01 00:00:05+00:00 | NULL |  500
+  2026-01-01 00:00:06+00:00 | NULL | NULL
+  2026-01-01 00:00:07+00:00 | NULL | NULL
+(8 rows)
+> SELECT k_timestamp, v, w FROM candidate_ts WHERE device_id = 'd1'
+FILL(LINEAR, 1000, 0) ORDER BY k_timestamp;
+         k_timestamp        |  v   |  w
+----------------------------+------+-------
+  2026-01-01 00:00:00+00:00 | NULL | NULL
+  2026-01-01 00:00:01+00:00 |   10 | NULL
+  2026-01-01 00:00:02+00:00 |   20 |  200
+  2026-01-01 00:00:03+00:00 | NULL |  300
+  2026-01-01 00:00:04+00:00 |   40 | NULL
+  2026-01-01 00:00:05+00:00 | NULL |  500
+  2026-01-01 00:00:06+00:00 | NULL | NULL
+  2026-01-01 00:00:07+00:00 | NULL | NULL
+(8 rows)
+> SELECT k_timestamp, v, w FROM candidate_ts WHERE device_id = 'd1'
+FILL(LINEAR, 1000, 1000) ORDER BY k_timestamp;
+         k_timestamp        |  v   |  w
+----------------------------+------+-------
+  2026-01-01 00:00:00+00:00 | NULL | NULL
+  2026-01-01 00:00:01+00:00 |   10 | NULL
+  2026-01-01 00:00:02+00:00 | NULL |  200
+  2026-01-01 00:00:03+00:00 | NULL | NULL
+  2026-01-01 00:00:04+00:00 |   40 | NULL
+  2026-01-01 00:00:05+00:00 | NULL |  500
+  2026-01-01 00:00:06+00:00 | NULL | NULL
+  2026-01-01 00:00:07+00:00 | NULL | NULL
+(8 rows)
+> SELECT k_timestamp, v, w FROM candidate_ts WHERE device_id = 'd1'
+FILL(LINEAR, 0, 0) ORDER BY k_timestamp;
+         k_timestamp        |  v   |  w
+----------------------------+------+-------
+  2026-01-01 00:00:00+00:00 | NULL | NULL
+  2026-01-01 00:00:01+00:00 |   10 | NULL
+  2026-01-01 00:00:02+00:00 |   20 |  200
+  2026-01-01 00:00:03+00:00 |   30 |  300
+  2026-01-01 00:00:04+00:00 |   40 |  400
+  2026-01-01 00:00:05+00:00 | NULL |  500
+  2026-01-01 00:00:06+00:00 | NULL | NULL
+  2026-01-01 00:00:07+00:00 | NULL | NULL
+(8 rows)
+> SELECT k_timestamp, v, w FROM candidate_ts WHERE device_id = 'd1'
+FILL(PREVIOUS, 9223372036854775807) ORDER BY k_timestamp;
+         k_timestamp        |  v   |  w
+----------------------------+------+-------
+  2026-01-01 00:00:00+00:00 | NULL | NULL
+  2026-01-01 00:00:01+00:00 |   10 | NULL
+  2026-01-01 00:00:02+00:00 |   10 |  200
+  2026-01-01 00:00:03+00:00 |   10 |  200
+  2026-01-01 00:00:04+00:00 |   40 |  200
+  2026-01-01 00:00:05+00:00 |   40 |  500
+  2026-01-01 00:00:06+00:00 |   40 |  500
+  2026-01-01 00:00:07+00:00 |   40 |  500
+(8 rows)
+> SELECT k_timestamp, v, w FROM candidate_ts WHERE device_id = 'd1'
+FILL(NEXT, 9223372036854775807) ORDER BY k_timestamp;
+         k_timestamp        |  v   |  w
+----------------------------+------+-------
+  2026-01-01 00:00:00+00:00 |   10 |  200
+  2026-01-01 00:00:01+00:00 |   10 |  200
+  2026-01-01 00:00:02+00:00 |   40 |  200
+  2026-01-01 00:00:03+00:00 |   40 |  500
+  2026-01-01 00:00:04+00:00 |   40 |  500
+  2026-01-01 00:00:05+00:00 | NULL |  500
+  2026-01-01 00:00:06+00:00 | NULL | NULL
+  2026-01-01 00:00:07+00:00 | NULL | NULL
+(8 rows)
+> SELECT k_timestamp, v, w FROM candidate_ts WHERE device_id = 'd1'
+FILL(CLOSER, 9223372036854775807) ORDER BY k_timestamp;
+         k_timestamp        | v  |  w
+----------------------------+----+------
+  2026-01-01 00:00:00+00:00 | 10 | 200
+  2026-01-01 00:00:01+00:00 | 10 | 200
+  2026-01-01 00:00:02+00:00 | 10 | 200
+  2026-01-01 00:00:03+00:00 | 40 | 200
+  2026-01-01 00:00:04+00:00 | 40 | 500
+  2026-01-01 00:00:05+00:00 | 40 | 500
+  2026-01-01 00:00:06+00:00 | 40 | 500
+  2026-01-01 00:00:07+00:00 | 40 | 500
+(8 rows)
+> SELECT k_timestamp, v, w FROM candidate_ts WHERE device_id = 'd1'
+FILL(LINEAR, 9223372036854775807, 9223372036854775807) ORDER BY k_timestamp;
+         k_timestamp        |  v   |  w
+----------------------------+------+-------
+  2026-01-01 00:00:00+00:00 | NULL | NULL
+  2026-01-01 00:00:01+00:00 |   10 | NULL
+  2026-01-01 00:00:02+00:00 |   20 |  200
+  2026-01-01 00:00:03+00:00 |   30 |  300
+  2026-01-01 00:00:04+00:00 |   40 |  400
+  2026-01-01 00:00:05+00:00 | NULL |  500
+  2026-01-01 00:00:06+00:00 | NULL | NULL
+  2026-01-01 00:00:07+00:00 | NULL | NULL
+(8 rows)
+> SELECT t.w AS second_value, t.v AS first_value, t.v AS repeated_value
+FROM candidate_ts AS t WHERE t.device_id = 'd1'
+FILL(LINEAR) ORDER BY t.v + 1 DESC NULLS LAST, t.k_timestamp;
+  second_value | first_value | repeated_value
+---------------+-------------+-----------------
+           400 |          40 |             40
+           300 |          30 |             30
+           200 |          20 |             20
+          NULL |          10 |             10
+          NULL |        NULL |           NULL
+           500 |        NULL |           NULL
+          NULL |        NULL |           NULL
+          NULL |        NULL |           NULL
+(8 rows)
+> SELECT v FROM candidate_ts WHERE device_id = 'd1'
+FILL(NEXT) ORDER BY k_timestamp DESC;
+   v
+--------
+  NULL
+  NULL
+  NULL
+    40
+    40
+    40
+    10
+    10
+(8 rows)
+> SELECT * FROM candidate_ts WHERE device_id = 'nullone'
+FILL(CONSTANT, 7) ORDER BY k_timestamp;
+         k_timestamp        | v | w | group_key | device_id | label
+----------------------------+---+---+-----------+-----------+--------
+  2026-01-01 00:00:02+00:00 | 7 | 7 | 7         | nullone   | NULL
+(1 row)
+> SELECT k_timestamp FROM candidate_ts WHERE device_id IN ('d1', 'd2')
+FILL(NEXT) ORDER BY k_timestamp, device_id;
+         k_timestamp
+-----------------------------
+  2026-01-01 00:00:00+00:00
+  2026-01-01 00:00:01+00:00
+  2026-01-01 00:00:01+00:00
+  2026-01-01 00:00:02+00:00
+  2026-01-01 00:00:03+00:00
+  2026-01-01 00:00:03+00:00
+  2026-01-01 00:00:04+00:00
+  2026-01-01 00:00:05+00:00
+  2026-01-01 00:00:06+00:00
+  2026-01-01 00:00:07+00:00
+(10 rows)
+> SELECT k_timestamp, v, w FROM candidate_ts
+WHERE device_id = 'd1'
+  AND (k_timestamp < '2026-01-01 00:00:02+00:00'
+       OR k_timestamp >= '2026-01-01 00:00:06+00:00')
+FILL(PREVIOUS, 4000) ORDER BY k_timestamp;
+         k_timestamp        |  v   |  w
+----------------------------+------+-------
+  2026-01-01 00:00:00+00:00 | NULL | NULL
+  2026-01-01 00:00:01+00:00 |   10 | NULL
+  2026-01-01 00:00:06+00:00 | NULL | NULL
+  2026-01-01 00:00:07+00:00 | NULL | NULL
+(4 rows)
+> SELECT k_timestamp, v, w FROM candidate_ts
+WHERE device_id = 'd1' AND (v IS NULL OR v >= 40)
+FILL(PREVIOUS) ORDER BY k_timestamp;
+         k_timestamp        |  v   |  w
+----------------------------+------+-------
+  2026-01-01 00:00:00+00:00 | NULL | NULL
+  2026-01-01 00:00:02+00:00 | NULL |  200
+  2026-01-01 00:00:03+00:00 | NULL |  200
+  2026-01-01 00:00:04+00:00 |   40 |  200
+  2026-01-01 00:00:05+00:00 |   40 |  500
+  2026-01-01 00:00:06+00:00 |   40 |  500
+  2026-01-01 00:00:07+00:00 |   40 |  500
+(7 rows)
+> SELECT k_timestamp, v, w FROM candidate_ts
+WHERE device_id = 'd1' AND v IS NOT NULL
+FILL(NEXT) ORDER BY k_timestamp;
+         k_timestamp        | v  |  w
+----------------------------+----+-------
+  2026-01-01 00:00:01+00:00 | 10 | NULL
+  2026-01-01 00:00:04+00:00 | 40 | NULL
+(2 rows)
+> SELECT plant_id, device_id, k_timestamp, temperature FROM metric_ts
+WHERE (plant_id, device_id) IN (('1002', '101'), ('1003', '101'))
+  AND k_timestamp BETWEEN '2025-11-26 13:39:00+00:00'
+                      AND '2025-11-26 13:40:00+00:00'
+FILL(PREVIOUS) ORDER BY plant_id, device_id, k_timestamp;
+  plant_id | device_id |        k_timestamp        | temperature
+-----------+-----------+---------------------------+--------------
+  1002     | 101       | 2025-11-26 13:39:00+00:00 |          90
+  1002     | 101       | 2025-11-26 13:40:00+00:00 |          90
+  1003     | 101       | 2025-11-26 13:39:00+00:00 |          10
+  1003     | 101       | 2025-11-26 13:40:00+00:00 |          10
+(4 rows)
+> SELECT plant_id, device_id, k_timestamp, temperature FROM metric_ts
+WHERE NOT (plant_id <> '1002' OR device_id NOT IN ('101', '102'))
+  AND '2025-11-26 13:39:00+00:00' <= k_timestamp
+  AND '2025-11-26 13:40:00+00:00' >= k_timestamp
+FILL(NEXT) ORDER BY plant_id, device_id, k_timestamp;
+  plant_id | device_id |        k_timestamp        | temperature
+-----------+-----------+---------------------------+--------------
+  1002     | 101       | 2025-11-26 13:39:00+00:00 |          90
+  1002     | 101       | 2025-11-26 13:40:00+00:00 | NULL
+  1002     | 102       | 2025-11-26 13:39:00+00:00 |          50
+  1002     | 102       | 2025-11-26 13:40:00+00:00 | NULL
+(4 rows)
+> SELECT k_timestamp, v FROM candidate_ts
+WHERE device_id >= 'd1' AND device_id <= 'd2' AND v IS DISTINCT FROM 40
+FILL(PREVIOUS) ORDER BY device_id, k_timestamp;
+         k_timestamp        |  v
+----------------------------+-------
+  2026-01-01 00:00:00+00:00 | NULL
+  2026-01-01 00:00:01+00:00 |   10
+  2026-01-01 00:00:02+00:00 |   10
+  2026-01-01 00:00:03+00:00 |   10
+  2026-01-01 00:00:05+00:00 |   10
+  2026-01-01 00:00:06+00:00 |   10
+  2026-01-01 00:00:07+00:00 |   10
+  2026-01-01 00:00:01+00:00 | 1000
+  2026-01-01 00:00:03+00:00 | 1000
+(9 rows)
+> SELECT k_timestamp, v FROM candidate_ts WHERE device_id = 'absent'
+FILL(EXACT) ORDER BY k_timestamp;
+  k_timestamp | v
+--------------+----
+(0 rows)
+> SELECT k_timestamp, v FROM candidate_ts WHERE device_id = 'absent'
+FILL(PREVIOUS) ORDER BY k_timestamp;
+  k_timestamp | v
+--------------+----
+(0 rows)
+> SELECT k_timestamp, v FROM candidate_ts WHERE device_id = 'absent'
+FILL(NEXT) ORDER BY k_timestamp;
+  k_timestamp | v
+--------------+----
+(0 rows)
+> SELECT k_timestamp, v FROM candidate_ts WHERE device_id = 'absent'
+FILL(CLOSER) ORDER BY k_timestamp;
+  k_timestamp | v
+--------------+----
+(0 rows)
+> SELECT k_timestamp, v FROM candidate_ts WHERE device_id = 'absent'
+FILL(LINEAR) ORDER BY k_timestamp;
+  k_timestamp | v
+--------------+----
+(0 rows)
+> SELECT k_timestamp, v FROM candidate_ts WHERE device_id = 'absent'
+FILL(CONSTANT, 7) ORDER BY k_timestamp;
+  k_timestamp | v
+--------------+----
+(0 rows)
+> SELECT k_timestamp, v FROM candidate_ts
+WHERE device_id = 'd1' AND FALSE FILL(PREVIOUS) ORDER BY k_timestamp;
+  k_timestamp | v
+--------------+----
+(0 rows)
+> SELECT k_timestamp, v FROM candidate_ts
+WHERE device_id = 'd1' AND k_timestamp > '2026-01-02+00:00'
+  AND k_timestamp < '2026-01-01+00:00'
+FILL(NEXT) ORDER BY k_timestamp;
+  k_timestamp | v
+--------------+----
+(0 rows)
+> SELECT k_timestamp, temperature FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101'
+  AND k_timestamp IN ('2025-11-26 13:41:00+00:00')
+FILL(PREVIOUS) ORDER BY k_timestamp;
+  k_timestamp | temperature
+--------------+--------------
+(0 rows)
+> SELECT k_timestamp, temperature FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101'
+  AND k_timestamp = '2025-11-26 13:41:00+00:00' AND temperature IS NULL
+FILL(PREVIOUS) ORDER BY k_timestamp;
+  k_timestamp | temperature
+--------------+--------------
+(0 rows)
+> SELECT k_timestamp, bool_value, int2_value, int4_value, int8_value,
+       float4_value, float8_value, varchar_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(CONSTANT, 32767) ORDER BY k_timestamp;
+         k_timestamp        | bool_value | int2_value | int4_value | int8_value | float4_value | float8_value | varchar_value
+----------------------------+------------+------------+------------+------------+--------------+--------------+----------------
+  2025-11-26 16:00:00+00:00 |   false    |         -2 |         -4 |         -8 |         -1.5 |         -3.5 | ab
+  2025-11-26 16:01:00+00:00 |   false    |          0 |      32767 |      32767 |        32767 |        32767 | NULL
+  2025-11-26 16:02:00+00:00 |    NULL    |      32767 |      32767 |      32767 |        32767 |        32767 | NULL
+  2025-11-26 16:03:00+00:00 |    true    |          2 |          4 |          8 |          1.5 |          3.5 | cd
+(4 rows)
+> SELECT k_timestamp, bool_value, int2_value, int4_value, int8_value,
+       float4_value, float8_value, varchar_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(CONSTANT, 32768) ORDER BY k_timestamp;
+         k_timestamp        | bool_value | int2_value | int4_value | int8_value | float4_value | float8_value | varchar_value
+----------------------------+------------+------------+------------+------------+--------------+--------------+----------------
+  2025-11-26 16:00:00+00:00 |   false    |         -2 |         -4 |         -8 |         -1.5 |         -3.5 | ab
+  2025-11-26 16:01:00+00:00 |   false    |          0 |      32768 |      32768 |        32768 |        32768 | NULL
+  2025-11-26 16:02:00+00:00 |    NULL    | NULL       |      32768 |      32768 |        32768 |        32768 | NULL
+  2025-11-26 16:03:00+00:00 |    true    |          2 |          4 |          8 |          1.5 |          3.5 | cd
+(4 rows)
+> SELECT k_timestamp, bool_value, int2_value, int4_value, int8_value,
+       float4_value, float8_value, varchar_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(CONSTANT, -32769) ORDER BY k_timestamp;
+         k_timestamp        | bool_value | int2_value | int4_value | int8_value | float4_value | float8_value | varchar_value
+----------------------------+------------+------------+------------+------------+--------------+--------------+----------------
+  2025-11-26 16:00:00+00:00 |   false    |         -2 |         -4 |         -8 |         -1.5 |         -3.5 | ab
+  2025-11-26 16:01:00+00:00 |   false    |          0 |     -32769 |     -32769 |       -32769 |       -32769 | NULL
+  2025-11-26 16:02:00+00:00 |    NULL    | NULL       |     -32769 |     -32769 |       -32769 |       -32769 | NULL
+  2025-11-26 16:03:00+00:00 |    true    |          2 |          4 |          8 |          1.5 |          3.5 | cd
+(4 rows)
+> SELECT k_timestamp, bool_value, int2_value, int4_value, int8_value,
+       float4_value, float8_value, varchar_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(CONSTANT, 2147483648) ORDER BY k_timestamp;
+         k_timestamp        | bool_value | int2_value | int4_value | int8_value |  float4_value   |  float8_value   | varchar_value
+----------------------------+------------+------------+------------+------------+-----------------+-----------------+----------------
+  2025-11-26 16:00:00+00:00 |   false    |         -2 |         -4 |         -8 |            -1.5 |            -3.5 | ab
+  2025-11-26 16:01:00+00:00 |   false    |          0 | NULL       | 2147483648 | 2.147483648e+09 | 2.147483648e+09 | NULL
+  2025-11-26 16:02:00+00:00 |    NULL    | NULL       | NULL       | 2147483648 | 2.147483648e+09 | 2.147483648e+09 | NULL
+  2025-11-26 16:03:00+00:00 |    true    |          2 |          4 |          8 |             1.5 |             3.5 | cd
+(4 rows)
+> SELECT k_timestamp, bool_value, int2_value, int4_value, int8_value,
+       float4_value, float8_value, varchar_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(CONSTANT, CAST(7 AS INT8)) ORDER BY k_timestamp;
+         k_timestamp        | bool_value | int2_value | int4_value | int8_value | float4_value | float8_value | varchar_value
+----------------------------+------------+------------+------------+------------+--------------+--------------+----------------
+  2025-11-26 16:00:00+00:00 |   false    |         -2 |         -4 |         -8 |         -1.5 |         -3.5 | ab
+  2025-11-26 16:01:00+00:00 |   false    |          0 | NULL       |          7 |            7 |            7 | 7
+  2025-11-26 16:02:00+00:00 |    NULL    | NULL       | NULL       |          7 |            7 |            7 | 7
+  2025-11-26 16:03:00+00:00 |    true    |          2 |          4 |          8 |          1.5 |          3.5 | cd
+(4 rows)
+> SELECT k_timestamp, bool_value, int2_value, int4_value, int8_value,
+       float4_value, float8_value, varchar_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(CONSTANT, CAST(1.25 AS FLOAT4)) ORDER BY k_timestamp;
+         k_timestamp        | bool_value | int2_value | int4_value | int8_value | float4_value | float8_value | varchar_value
+----------------------------+------------+------------+------------+------------+--------------+--------------+----------------
+  2025-11-26 16:00:00+00:00 |   false    |         -2 |         -4 |         -8 |         -1.5 |         -3.5 | ab
+  2025-11-26 16:01:00+00:00 |   false    |          0 | NULL       |       NULL |         1.25 |         1.25 | 1.25
+  2025-11-26 16:02:00+00:00 |    NULL    | NULL       | NULL       |       NULL |         1.25 |         1.25 | 1.25
+  2025-11-26 16:03:00+00:00 |    true    |          2 |          4 |          8 |          1.5 |          3.5 | cd
+(4 rows)
+> SELECT k_timestamp, bool_value, int2_value, int4_value, int8_value,
+       float4_value, float8_value, varchar_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(CONSTANT, CAST(1.25 AS FLOAT8)) ORDER BY k_timestamp;
+         k_timestamp        | bool_value | int2_value | int4_value | int8_value | float4_value | float8_value | varchar_value
+----------------------------+------------+------------+------------+------------+--------------+--------------+----------------
+  2025-11-26 16:00:00+00:00 |   false    |         -2 |         -4 |         -8 |         -1.5 |         -3.5 | ab
+  2025-11-26 16:01:00+00:00 |   false    |          0 | NULL       |       NULL | NULL         |         1.25 | 1.25
+  2025-11-26 16:02:00+00:00 |    NULL    | NULL       | NULL       |       NULL | NULL         |         1.25 | 1.25
+  2025-11-26 16:03:00+00:00 |    true    |          2 |          4 |          8 |          1.5 |          3.5 | cd
+(4 rows)
+> SELECT k_timestamp, bool_value, int2_value, int4_value, int8_value,
+       float4_value, float8_value, varchar_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(CONSTANT, '7') ORDER BY k_timestamp;
+         k_timestamp        | bool_value | int2_value | int4_value | int8_value | float4_value | float8_value | varchar_value
+----------------------------+------------+------------+------------+------------+--------------+--------------+----------------
+  2025-11-26 16:00:00+00:00 |   false    |         -2 |         -4 |         -8 |         -1.5 |         -3.5 | ab
+  2025-11-26 16:01:00+00:00 |   false    |          0 | NULL       |       NULL | NULL         | NULL         | 7
+  2025-11-26 16:02:00+00:00 |    NULL    | NULL       | NULL       |       NULL | NULL         | NULL         | 7
+  2025-11-26 16:03:00+00:00 |    true    |          2 |          4 |          8 |          1.5 |          3.5 | cd
+(4 rows)
+> SELECT k_timestamp, bool_value, int2_value, int4_value, int8_value,
+       float4_value, float8_value, varchar_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(CONSTANT, '') ORDER BY k_timestamp;
+         k_timestamp        | bool_value | int2_value | int4_value | int8_value | float4_value | float8_value | varchar_value
+----------------------------+------------+------------+------------+------------+--------------+--------------+----------------
+  2025-11-26 16:00:00+00:00 |   false    |         -2 |         -4 |         -8 |         -1.5 |         -3.5 | ab
+  2025-11-26 16:01:00+00:00 |   false    |          0 | NULL       |       NULL | NULL         | NULL         |
+  2025-11-26 16:02:00+00:00 |    NULL    | NULL       | NULL       |       NULL | NULL         | NULL         |
+  2025-11-26 16:03:00+00:00 |    true    |          2 |          4 |          8 |          1.5 |          3.5 | cd
+(4 rows)
+> SELECT k_timestamp, nchar_value, nvarchar_value, varbytes_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(CONSTANT, '甲乙丙丁') ORDER BY k_timestamp;
+         k_timestamp        | nchar_value | nvarchar_value | varbytes_value
+----------------------------+-------------+----------------+-----------------
+  2025-11-26 16:00:00+00:00 | 甲          | 云             | \x6131
+  2025-11-26 16:01:00+00:00 | 甲乙丙丁    | 甲乙丙丁       | NULL
+  2025-11-26 16:02:00+00:00 | 甲乙丙丁    | 甲乙丙丁       | NULL
+  2025-11-26 16:03:00+00:00 | 乙          | 雨             | \x6232
+(4 rows)
+> SELECT k_timestamp, nchar_value, nvarchar_value, varbytes_value
+FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(CONSTANT, '甲乙丙丁戊') ORDER BY k_timestamp;
+         k_timestamp        | nchar_value | nvarchar_value | varbytes_value
+----------------------------+-------------+----------------+-----------------
+  2025-11-26 16:00:00+00:00 | 甲          | 云             | \x6131
+  2025-11-26 16:01:00+00:00 | NULL        | NULL           | NULL
+  2025-11-26 16:02:00+00:00 | NULL        | NULL           | NULL
+  2025-11-26 16:03:00+00:00 | 乙          | 雨             | \x6232
+(4 rows)
+> SELECT k_timestamp, varbytes_value FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(CONSTANT, CAST('1234' AS VARBYTES)) ORDER BY k_timestamp;
+         k_timestamp        | varbytes_value
+----------------------------+-----------------
+  2025-11-26 16:00:00+00:00 | \x6131
+  2025-11-26 16:01:00+00:00 | \x31323334
+  2025-11-26 16:02:00+00:00 | \x31323334
+  2025-11-26 16:03:00+00:00 | \x6232
+(4 rows)
+> SELECT k_timestamp, varbytes_value FROM typed_fill_ts WHERE device_id = 'typed'
+FILL(CONSTANT, CAST('12345' AS VARBYTES)) ORDER BY k_timestamp;
+         k_timestamp        | varbytes_value
+----------------------------+-----------------
+  2025-11-26 16:00:00+00:00 | \x6131
+  2025-11-26 16:01:00+00:00 | NULL
+  2025-11-26 16:02:00+00:00 | NULL
+  2025-11-26 16:03:00+00:00 | \x6232
+(4 rows)
+> SELECT device_id, k_timestamp, sum(value) AS decimal_sum,
+       max(value) AS integer_max
+FROM large_integer_linear_ts
+GROUP BY device_id, k_timestamp
+FILL(EXACT) ORDER BY device_id, k_timestamp;
+  device_id |        k_timestamp        |     decimal_sum      |     integer_max
+------------+---------------------------+----------------------+-----------------------
+  extreme   | 2025-11-26 17:00:00+00:00 | -9223372036854775808 | -9223372036854775808
+  extreme   | 2025-11-26 17:01:00+00:00 | NULL                 |                 NULL
+  extreme   | 2025-11-26 17:02:00+00:00 |  9223372036854775807 |  9223372036854775807
+  large     | 2025-11-26 17:00:00+00:00 |     9007199254740993 |     9007199254740993
+  large     | 2025-11-26 17:01:00+00:00 | NULL                 |                 NULL
+  large     | 2025-11-26 17:02:00+00:00 |     9007199254740994 |     9007199254740994
+(6 rows)
+> SELECT device_id, k_timestamp, sum(value) AS decimal_sum,
+       max(value) AS integer_max
+FROM large_integer_linear_ts
+GROUP BY device_id, k_timestamp
+FILL(PREVIOUS) ORDER BY device_id, k_timestamp;
+  device_id |        k_timestamp        |     decimal_sum      |     integer_max
+------------+---------------------------+----------------------+-----------------------
+  extreme   | 2025-11-26 17:00:00+00:00 | -9223372036854775808 | -9223372036854775808
+  extreme   | 2025-11-26 17:01:00+00:00 | -9223372036854775808 | -9223372036854775808
+  extreme   | 2025-11-26 17:02:00+00:00 |  9223372036854775807 |  9223372036854775807
+  large     | 2025-11-26 17:00:00+00:00 |     9007199254740993 |     9007199254740993
+  large     | 2025-11-26 17:01:00+00:00 |     9007199254740993 |     9007199254740993
+  large     | 2025-11-26 17:02:00+00:00 |     9007199254740994 |     9007199254740994
+(6 rows)
+> SELECT device_id, k_timestamp, sum(value) AS decimal_sum,
+       max(value) AS integer_max
+FROM large_integer_linear_ts
+GROUP BY device_id, k_timestamp
+FILL(NEXT) ORDER BY device_id, k_timestamp;
+  device_id |        k_timestamp        |     decimal_sum      |     integer_max
+------------+---------------------------+----------------------+-----------------------
+  extreme   | 2025-11-26 17:00:00+00:00 | -9223372036854775808 | -9223372036854775808
+  extreme   | 2025-11-26 17:01:00+00:00 |  9223372036854775807 |  9223372036854775807
+  extreme   | 2025-11-26 17:02:00+00:00 |  9223372036854775807 |  9223372036854775807
+  large     | 2025-11-26 17:00:00+00:00 |     9007199254740993 |     9007199254740993
+  large     | 2025-11-26 17:01:00+00:00 |     9007199254740994 |     9007199254740994
+  large     | 2025-11-26 17:02:00+00:00 |     9007199254740994 |     9007199254740994
+(6 rows)
+> SELECT device_id, k_timestamp, sum(value) AS decimal_sum,
+       max(value) AS integer_max
+FROM large_integer_linear_ts
+GROUP BY device_id, k_timestamp
+FILL(CLOSER) ORDER BY device_id, k_timestamp;
+  device_id |        k_timestamp        |     decimal_sum      |     integer_max
+------------+---------------------------+----------------------+-----------------------
+  extreme   | 2025-11-26 17:00:00+00:00 | -9223372036854775808 | -9223372036854775808
+  extreme   | 2025-11-26 17:01:00+00:00 | -9223372036854775808 | -9223372036854775808
+  extreme   | 2025-11-26 17:02:00+00:00 |  9223372036854775807 |  9223372036854775807
+  large     | 2025-11-26 17:00:00+00:00 |     9007199254740993 |     9007199254740993
+  large     | 2025-11-26 17:01:00+00:00 |     9007199254740993 |     9007199254740993
+  large     | 2025-11-26 17:02:00+00:00 |     9007199254740994 |     9007199254740994
+(6 rows)
+> SELECT device_id, k_timestamp, sum(value) AS decimal_sum,
+       max(value) AS integer_max
+FROM large_integer_linear_ts
+GROUP BY device_id, k_timestamp
+FILL(LINEAR) ORDER BY device_id, k_timestamp;
+  device_id |        k_timestamp        |       decimal_sum       |     integer_max
+------------+---------------------------+-------------------------+-----------------------
+  extreme   | 2025-11-26 17:00:00+00:00 |    -9223372036854775808 | -9223372036854775808
+  extreme   | 2025-11-26 17:01:00+00:00 | -0.50000000000000000000 |                    0
+  extreme   | 2025-11-26 17:02:00+00:00 |     9223372036854775807 |  9223372036854775807
+  large     | 2025-11-26 17:00:00+00:00 |        9007199254740993 |     9007199254740993
+  large     | 2025-11-26 17:01:00+00:00 |   9007199254740993.5000 |     9007199254740993
+  large     | 2025-11-26 17:02:00+00:00 |        9007199254740994 |     9007199254740994
+(6 rows)
+> SELECT device_id, k_timestamp, sum(value) AS decimal_sum,
+       max(value) AS integer_max
+FROM large_integer_linear_ts
+GROUP BY device_id, k_timestamp
+FILL(CONSTANT, 7) ORDER BY device_id, k_timestamp;
+  device_id |        k_timestamp        |     decimal_sum      |     integer_max
+------------+---------------------------+----------------------+-----------------------
+  extreme   | 2025-11-26 17:00:00+00:00 | -9223372036854775808 | -9223372036854775808
+  extreme   | 2025-11-26 17:01:00+00:00 |                    7 |                    7
+  extreme   | 2025-11-26 17:02:00+00:00 |  9223372036854775807 |  9223372036854775807
+  large     | 2025-11-26 17:00:00+00:00 |     9007199254740993 |     9007199254740993
+  large     | 2025-11-26 17:01:00+00:00 |                    7 |                    7
+  large     | 2025-11-26 17:02:00+00:00 |     9007199254740994 |     9007199254740994
+(6 rows)
+> SELECT k_timestamp, sum(value) AS decimal_sum, avg(value) AS decimal_avg
+FROM integer_linear_ts GROUP BY device_id, k_timestamp
+FILL(LINEAR) ORDER BY k_timestamp;
+         k_timestamp        |       decimal_sum       |       decimal_avg
+----------------------------+-------------------------+--------------------------
+  2025-11-26 14:59:00+00:00 | NULL                    | NULL
+  2025-11-26 15:00:00+00:00 |                      -1 |                      -1
+  2025-11-26 15:01:00+00:00 | -0.33333333333333333333 | -0.33333333333333333333
+  2025-11-26 15:03:00+00:00 |                       1 |                       1
+  2025-11-26 15:04:00+00:00 | NULL                    | NULL
+(5 rows)
+> CREATE TABLE grouped_fill_ts (
+    k_timestamp TIMESTAMPTZ NOT NULL,
+    value INT8,
+    dimension VARCHAR(8)
+) TAGS (device_id VARCHAR(8) NOT NULL) PRIMARY TAGS (device_id);
+CREATE TABLE
+> INSERT INTO grouped_fill_ts VALUES
+('2026-01-01 01:00:00+00:00', 10, 'a', 'g1'),
+('2026-01-01 01:00:01+00:00', 100, 'b', 'g1'),
+('2026-01-01 01:00:02+00:00', NULL, 'a', 'g1'),
+('2026-01-01 01:00:03+00:00', NULL, 'b', 'g1'),
+('2026-01-01 01:00:04+00:00', 30, 'a', 'g1'),
+('2026-01-01 01:00:05+00:00', 300, 'b', 'g1'),
+('2026-01-01 01:00:00+00:00', 7, NULL, 'g2'),
+('2026-01-01 01:00:02+00:00', NULL, NULL, 'g2'),
+('2026-01-01 01:00:04+00:00', 9, NULL, 'g2');
+INSERT 9
+> SELECT device_id, dimension, k_timestamp, avg(value) AS value
+FROM grouped_fill_ts GROUP BY device_id, dimension, k_timestamp
+FILL(PREVIOUS) ORDER BY device_id, dimension NULLS FIRST, k_timestamp;
+  device_id | dimension |        k_timestamp        | value
+------------+-----------+---------------------------+--------
+  g1        | a         | 2026-01-01 01:00:00+00:00 |    10
+  g1        | a         | 2026-01-01 01:00:02+00:00 |    10
+  g1        | a         | 2026-01-01 01:00:04+00:00 |    30
+  g1        | b         | 2026-01-01 01:00:01+00:00 |   100
+  g1        | b         | 2026-01-01 01:00:03+00:00 |   100
+  g1        | b         | 2026-01-01 01:00:05+00:00 |   300
+  g2        | NULL      | 2026-01-01 01:00:00+00:00 |     7
+  g2        | NULL      | 2026-01-01 01:00:02+00:00 |     7
+  g2        | NULL      | 2026-01-01 01:00:04+00:00 |     9
+(9 rows)
+> SELECT device_id, dimension, k_timestamp, avg(value) AS value
+FROM grouped_fill_ts GROUP BY device_id, dimension, k_timestamp
+FILL(NEXT) ORDER BY device_id, dimension NULLS FIRST, k_timestamp;
+  device_id | dimension |        k_timestamp        | value
+------------+-----------+---------------------------+--------
+  g1        | a         | 2026-01-01 01:00:00+00:00 |    10
+  g1        | a         | 2026-01-01 01:00:02+00:00 |    30
+  g1        | a         | 2026-01-01 01:00:04+00:00 |    30
+  g1        | b         | 2026-01-01 01:00:01+00:00 |   100
+  g1        | b         | 2026-01-01 01:00:03+00:00 |   300
+  g1        | b         | 2026-01-01 01:00:05+00:00 |   300
+  g2        | NULL      | 2026-01-01 01:00:00+00:00 |     7
+  g2        | NULL      | 2026-01-01 01:00:02+00:00 |     9
+  g2        | NULL      | 2026-01-01 01:00:04+00:00 |     9
+(9 rows)
+> SELECT device_id, dimension, k_timestamp, avg(value) AS value
+FROM grouped_fill_ts GROUP BY device_id, dimension, k_timestamp
+FILL(CLOSER) ORDER BY device_id, dimension NULLS FIRST, k_timestamp;
+  device_id | dimension |        k_timestamp        | value
+------------+-----------+---------------------------+--------
+  g1        | a         | 2026-01-01 01:00:00+00:00 |    10
+  g1        | a         | 2026-01-01 01:00:02+00:00 |    10
+  g1        | a         | 2026-01-01 01:00:04+00:00 |    30
+  g1        | b         | 2026-01-01 01:00:01+00:00 |   100
+  g1        | b         | 2026-01-01 01:00:03+00:00 |   100
+  g1        | b         | 2026-01-01 01:00:05+00:00 |   300
+  g2        | NULL      | 2026-01-01 01:00:00+00:00 |     7
+  g2        | NULL      | 2026-01-01 01:00:02+00:00 |     7
+  g2        | NULL      | 2026-01-01 01:00:04+00:00 |     9
+(9 rows)
+> SELECT device_id, dimension, k_timestamp, avg(value) AS value
+FROM grouped_fill_ts GROUP BY device_id, dimension, k_timestamp
+FILL(LINEAR) ORDER BY device_id, dimension NULLS FIRST, k_timestamp;
+  device_id | dimension |        k_timestamp        |         value
+------------+-----------+---------------------------+------------------------
+  g1        | a         | 2026-01-01 01:00:00+00:00 |                    10
+  g1        | a         | 2026-01-01 01:00:02+00:00 | 20.000000000000000000
+  g1        | a         | 2026-01-01 01:00:04+00:00 |                    30
+  g1        | b         | 2026-01-01 01:00:01+00:00 |                   100
+  g1        | b         | 2026-01-01 01:00:03+00:00 | 200.00000000000000000
+  g1        | b         | 2026-01-01 01:00:05+00:00 |                   300
+  g2        | NULL      | 2026-01-01 01:00:00+00:00 |                     7
+  g2        | NULL      | 2026-01-01 01:00:02+00:00 | 8.0000000000000000000
+  g2        | NULL      | 2026-01-01 01:00:04+00:00 |                     9
+(9 rows)
+> SELECT device_id, dimension, k_timestamp, avg(value) AS value
+FROM grouped_fill_ts GROUP BY device_id, dimension, k_timestamp
+FILL(CONSTANT, 7) ORDER BY device_id, dimension NULLS FIRST, k_timestamp;
+  device_id | dimension |        k_timestamp        | value
+------------+-----------+---------------------------+--------
+  g1        | a         | 2026-01-01 01:00:00+00:00 |    10
+  g1        | a         | 2026-01-01 01:00:02+00:00 |     7
+  g1        | a         | 2026-01-01 01:00:04+00:00 |    30
+  g1        | b         | 2026-01-01 01:00:01+00:00 |   100
+  g1        | b         | 2026-01-01 01:00:03+00:00 |     7
+  g1        | b         | 2026-01-01 01:00:05+00:00 |   300
+  g2        | NULL      | 2026-01-01 01:00:00+00:00 |     7
+  g2        | NULL      | 2026-01-01 01:00:02+00:00 |     7
+  g2        | NULL      | 2026-01-01 01:00:04+00:00 |     9
+(9 rows)
+> SELECT device_id, sum(v) AS total, count(v) AS samples, count(*) AS rows
+FROM candidate_ts GROUP BY device_id
+FILL(EXACT) ORDER BY device_id;
+  device_id | total | samples | rows
+------------+-------+---------+-------
+  d1        |    50 |       2 |    8
+  d2        |  1000 |       1 |    2
+  d3        | NULL  |       0 |    2
+  nullone   | NULL  |       0 |    1
+  single    |     0 |       1 |    1
+(5 rows)
+> SELECT device_id, sum(v) AS total, count(v) AS samples, count(*) AS rows
+FROM candidate_ts GROUP BY device_id
+FILL(PREVIOUS) ORDER BY device_id;
+  device_id | total | samples | rows
+------------+-------+---------+-------
+  d1        |    50 |       2 |    8
+  d2        |  1000 |       1 |    2
+  d3        | NULL  |       0 |    2
+  nullone   | NULL  |       0 |    1
+  single    |     0 |       1 |    1
+(5 rows)
+> SELECT device_id, sum(v) AS total, count(v) AS samples, count(*) AS rows
+FROM candidate_ts GROUP BY device_id
+FILL(NEXT) ORDER BY device_id;
+  device_id | total | samples | rows
+------------+-------+---------+-------
+  d1        |    50 |       2 |    8
+  d2        |  1000 |       1 |    2
+  d3        | NULL  |       0 |    2
+  nullone   | NULL  |       0 |    1
+  single    |     0 |       1 |    1
+(5 rows)
+> SELECT device_id, sum(v) AS total, count(v) AS samples, count(*) AS rows
+FROM candidate_ts GROUP BY device_id
+FILL(CLOSER) ORDER BY device_id;
+  device_id | total | samples | rows
+------------+-------+---------+-------
+  d1        |    50 |       2 |    8
+  d2        |  1000 |       1 |    2
+  d3        | NULL  |       0 |    2
+  nullone   | NULL  |       0 |    1
+  single    |     0 |       1 |    1
+(5 rows)
+> SELECT device_id, sum(v) AS total, count(v) AS samples, count(*) AS rows
+FROM candidate_ts GROUP BY device_id
+FILL(LINEAR) ORDER BY device_id;
+  device_id | total | samples | rows
+------------+-------+---------+-------
+  d1        |    50 |       2 |    8
+  d2        |  1000 |       1 |    2
+  d3        | NULL  |       0 |    2
+  nullone   | NULL  |       0 |    1
+  single    |     0 |       1 |    1
+(5 rows)
+> SELECT device_id, sum(v) AS total, count(v) AS samples, count(*) AS rows
+FROM candidate_ts GROUP BY device_id
+FILL(CONSTANT, 7) ORDER BY device_id;
+  device_id | total | samples | rows
+------------+-------+---------+-------
+  d1        |    50 |       2 |    8
+  d2        |  1000 |       1 |    2
+  d3        |     7 |       0 |    2
+  nullone   |     7 |       0 |    1
+  single    |     0 |       1 |    1
+(5 rows)
+> SELECT time_bucket(k_timestamp, '1s') AS bucket, device_id, avg(v) AS value
+FROM candidate_ts GROUP BY bucket, 2, time_bucket(k_timestamp, '1s')
+FILL(LINEAR) ORDER BY device_id, bucket;
+           bucket           | device_id | value
+----------------------------+-----------+--------
+  2026-01-01 00:00:00+00:00 | d1        | NULL
+  2026-01-01 00:00:01+00:00 | d1        |    10
+  2026-01-01 00:00:02+00:00 | d1        | NULL
+  2026-01-01 00:00:03+00:00 | d1        | NULL
+  2026-01-01 00:00:04+00:00 | d1        |    40
+  2026-01-01 00:00:05+00:00 | d1        | NULL
+  2026-01-01 00:00:06+00:00 | d1        | NULL
+  2026-01-01 00:00:07+00:00 | d1        | NULL
+  2026-01-01 00:00:01+00:00 | d2        |  1000
+  2026-01-01 00:00:03+00:00 | d2        | NULL
+  2026-01-01 00:00:00+00:00 | d3        | NULL
+  2026-01-01 00:00:03+00:00 | d3        | NULL
+  2026-01-01 00:00:02+00:00 | nullone   | NULL
+  2026-01-01 00:00:02+00:00 | single    |     0
+(14 rows)
+> SELECT k_timestamp, device_id, avg(v) AS value FROM candidate_ts
+GROUP BY k_timestamp, device_id,
+         time_bucket(k_timestamp, '2s'), time_bucket(k_timestamp, '3s')
+FILL(PREVIOUS) ORDER BY device_id, k_timestamp;
+         k_timestamp        | device_id | value
+----------------------------+-----------+--------
+  2026-01-01 00:00:00+00:00 | d1        | NULL
+  2026-01-01 00:00:01+00:00 | d1        |    10
+  2026-01-01 00:00:02+00:00 | d1        | NULL
+  2026-01-01 00:00:03+00:00 | d1        | NULL
+  2026-01-01 00:00:04+00:00 | d1        |    40
+  2026-01-01 00:00:05+00:00 | d1        |    40
+  2026-01-01 00:00:06+00:00 | d1        | NULL
+  2026-01-01 00:00:07+00:00 | d1        | NULL
+  2026-01-01 00:00:01+00:00 | d2        |  1000
+  2026-01-01 00:00:03+00:00 | d2        | NULL
+  2026-01-01 00:00:00+00:00 | d3        | NULL
+  2026-01-01 00:00:03+00:00 | d3        | NULL
+  2026-01-01 00:00:02+00:00 | nullone   | NULL
+  2026-01-01 00:00:02+00:00 | single    |     0
+(14 rows)
+> SELECT device_id, time_bucket(k_timestamp, '2s') AS b2,
+       time_bucket(k_timestamp, '3s') AS b3, avg(v) AS value
+FROM candidate_ts GROUP BY device_id, b2, b3
+FILL(CONSTANT, 7) ORDER BY device_id, b2, b3;
+  device_id |            b2             |            b3             | value
+------------+---------------------------+---------------------------+--------
+  d1        | 2026-01-01 00:00:00+00:00 | 2026-01-01 00:00:00+00:00 |    10
+  d1        | 2026-01-01 00:00:02+00:00 | 2026-01-01 00:00:00+00:00 |     7
+  d1        | 2026-01-01 00:00:02+00:00 | 2026-01-01 00:00:03+00:00 |     7
+  d1        | 2026-01-01 00:00:04+00:00 | 2026-01-01 00:00:03+00:00 |    40
+  d1        | 2026-01-01 00:00:06+00:00 | 2026-01-01 00:00:06+00:00 |     7
+  d2        | 2026-01-01 00:00:00+00:00 | 2026-01-01 00:00:00+00:00 |  1000
+  d2        | 2026-01-01 00:00:02+00:00 | 2026-01-01 00:00:03+00:00 |     7
+  d3        | 2026-01-01 00:00:00+00:00 | 2026-01-01 00:00:00+00:00 |     7
+  d3        | 2026-01-01 00:00:02+00:00 | 2026-01-01 00:00:03+00:00 |     7
+  nullone   | 2026-01-01 00:00:02+00:00 | 2026-01-01 00:00:00+00:00 |     7
+  single    | 2026-01-01 00:00:02+00:00 | 2026-01-01 00:00:00+00:00 |     0
+(11 rows)
+> SELECT device_id, avg(v) FROM candidate_ts
+GROUP BY device_id, time_bucket(k_timestamp, '2s'), time_bucket(k_timestamp, '3s')
+FILL(PREVIOUS)
+ORDER BY device_id, time_bucket(k_timestamp, '2s'), time_bucket(k_timestamp, '3s');
+  device_id | avg
+------------+-------
+  d1        |   10
+  d1        | NULL
+  d1        | NULL
+  d1        |   40
+  d1        | NULL
+  d2        | 1000
+  d2        | NULL
+  d3        | NULL
+  d3        | NULL
+  nullone   | NULL
+  single    |    0
+(11 rows)
+> CREATE TABLE gap_matrix_ts (
+    k_timestamp TIMESTAMPTZ NOT NULL, value INT8
+) TAGS (device_id VARCHAR(8) NOT NULL) PRIMARY TAGS (device_id);
+CREATE TABLE
+> INSERT INTO gap_matrix_ts VALUES
+('2026-01-01 02:00:00+00:00', 10, 'd1'),
+('2026-01-01 02:00:01+00:00', NULL, 'd1'),
+('2026-01-01 02:00:04+00:00', 50, 'd1'),
+('2026-01-01 02:00:02+00:00', NULL, 'd2'),
+('2026-01-01 02:00:01+00:00', NULL, 'd3'),
+('2026-01-01 02:00:03+00:00', NULL, 'd3');
+INSERT 6
+> SELECT time_bucket_gapfill(k_timestamp, '1s') AS bucket,
+       device_id, avg(value) AS value, count(value) AS samples
+FROM gap_matrix_ts
+WHERE device_id IN ('d1', 'd2', 'd3', 'd4')
+  AND k_timestamp >= '2026-01-01 01:59:59+00:00'
+  AND k_timestamp <= '2026-01-01 02:00:06+00:00'
+GROUP BY bucket, device_id
+FILL(EXACT) ORDER BY device_id, bucket;
+           bucket           | device_id | value | samples
+----------------------------+-----------+-------+----------
+  2026-01-01 02:00:00+00:00 | d1        |    10 |       1
+  2026-01-01 02:00:01+00:00 | d1        | NULL  |       0
+  2026-01-01 02:00:02+00:00 | d1        | NULL  |    NULL
+  2026-01-01 02:00:03+00:00 | d1        | NULL  |    NULL
+  2026-01-01 02:00:04+00:00 | d1        |    50 |       1
+  2026-01-01 02:00:02+00:00 | d2        | NULL  |       0
+  2026-01-01 02:00:01+00:00 | d3        | NULL  |       0
+  2026-01-01 02:00:02+00:00 | d3        | NULL  |    NULL
+  2026-01-01 02:00:03+00:00 | d3        | NULL  |       0
+(9 rows)
+> SELECT time_bucket_gapfill(k_timestamp, '1s') AS bucket,
+       device_id, avg(value) AS value, count(value) AS samples
+FROM gap_matrix_ts
+WHERE device_id IN ('d1', 'd2', 'd3', 'd4')
+  AND k_timestamp >= '2026-01-01 01:59:59+00:00'
+  AND k_timestamp <= '2026-01-01 02:00:06+00:00'
+GROUP BY bucket, device_id
+FILL(PREVIOUS) ORDER BY device_id, bucket;
+           bucket           | device_id | value | samples
+----------------------------+-----------+-------+----------
+  2026-01-01 02:00:00+00:00 | d1        |    10 |       1
+  2026-01-01 02:00:01+00:00 | d1        |    10 |       0
+  2026-01-01 02:00:02+00:00 | d1        |    10 |       0
+  2026-01-01 02:00:03+00:00 | d1        |    10 |       0
+  2026-01-01 02:00:04+00:00 | d1        |    50 |       1
+  2026-01-01 02:00:02+00:00 | d2        | NULL  |       0
+  2026-01-01 02:00:01+00:00 | d3        | NULL  |       0
+  2026-01-01 02:00:02+00:00 | d3        | NULL  |       0
+  2026-01-01 02:00:03+00:00 | d3        | NULL  |       0
+(9 rows)
+> SELECT time_bucket_gapfill(k_timestamp, '1s') AS bucket,
+       device_id, avg(value) AS value, count(value) AS samples
+FROM gap_matrix_ts
+WHERE device_id IN ('d1', 'd2', 'd3', 'd4')
+  AND k_timestamp >= '2026-01-01 01:59:59+00:00'
+  AND k_timestamp <= '2026-01-01 02:00:06+00:00'
+GROUP BY bucket, device_id
+FILL(NEXT) ORDER BY device_id, bucket;
+           bucket           | device_id | value | samples
+----------------------------+-----------+-------+----------
+  2026-01-01 02:00:00+00:00 | d1        |    10 |       1
+  2026-01-01 02:00:01+00:00 | d1        |    50 |       0
+  2026-01-01 02:00:02+00:00 | d1        |    50 |       1
+  2026-01-01 02:00:03+00:00 | d1        |    50 |       1
+  2026-01-01 02:00:04+00:00 | d1        |    50 |       1
+  2026-01-01 02:00:02+00:00 | d2        | NULL  |       0
+  2026-01-01 02:00:01+00:00 | d3        | NULL  |       0
+  2026-01-01 02:00:02+00:00 | d3        | NULL  |       0
+  2026-01-01 02:00:03+00:00 | d3        | NULL  |       0
+(9 rows)
+> SELECT time_bucket_gapfill(k_timestamp, '1s') AS bucket,
+       device_id, avg(value) AS value, count(value) AS samples
+FROM gap_matrix_ts
+WHERE device_id IN ('d1', 'd2', 'd3', 'd4')
+  AND k_timestamp >= '2026-01-01 01:59:59+00:00'
+  AND k_timestamp <= '2026-01-01 02:00:06+00:00'
+GROUP BY bucket, device_id
+FILL(CLOSER) ORDER BY device_id, bucket;
+           bucket           | device_id | value | samples
+----------------------------+-----------+-------+----------
+  2026-01-01 02:00:00+00:00 | d1        |    10 |       1
+  2026-01-01 02:00:01+00:00 | d1        |    10 |       0
+  2026-01-01 02:00:02+00:00 | d1        |    10 |       0
+  2026-01-01 02:00:03+00:00 | d1        |    50 |       1
+  2026-01-01 02:00:04+00:00 | d1        |    50 |       1
+  2026-01-01 02:00:02+00:00 | d2        | NULL  |       0
+  2026-01-01 02:00:01+00:00 | d3        | NULL  |       0
+  2026-01-01 02:00:02+00:00 | d3        | NULL  |       0
+  2026-01-01 02:00:03+00:00 | d3        | NULL  |       0
+(9 rows)
+> SELECT time_bucket_gapfill(k_timestamp, '1s') AS bucket,
+       device_id, avg(value) AS value, count(value) AS samples
+FROM gap_matrix_ts
+WHERE device_id IN ('d1', 'd2', 'd3', 'd4')
+  AND k_timestamp >= '2026-01-01 01:59:59+00:00'
+  AND k_timestamp <= '2026-01-01 02:00:06+00:00'
+GROUP BY bucket, device_id
+FILL(LINEAR) ORDER BY device_id, bucket;
+           bucket           | device_id |         value         | samples
+----------------------------+-----------+-----------------------+----------
+  2026-01-01 02:00:00+00:00 | d1        |                    10 |       1
+  2026-01-01 02:00:01+00:00 | d1        | 20.000000000000000000 |       0
+  2026-01-01 02:00:02+00:00 | d1        | 30.000000000000000000 |       0
+  2026-01-01 02:00:03+00:00 | d1        | 40.000000000000000000 |       0
+  2026-01-01 02:00:04+00:00 | d1        |                    50 |       1
+  2026-01-01 02:00:02+00:00 | d2        | NULL                  |       0
+  2026-01-01 02:00:01+00:00 | d3        | NULL                  |       0
+  2026-01-01 02:00:02+00:00 | d3        | NULL                  |       0
+  2026-01-01 02:00:03+00:00 | d3        | NULL                  |       0
+(9 rows)
+> SELECT time_bucket_gapfill(k_timestamp, '1s') AS bucket,
+       device_id, avg(value) AS value, count(value) AS samples
+FROM gap_matrix_ts
+WHERE device_id IN ('d1', 'd2', 'd3', 'd4')
+  AND k_timestamp >= '2026-01-01 01:59:59+00:00'
+  AND k_timestamp <= '2026-01-01 02:00:06+00:00'
+GROUP BY bucket, device_id
+FILL(CONSTANT, 7) ORDER BY device_id, bucket;
+           bucket           | device_id | value | samples
+----------------------------+-----------+-------+----------
+  2026-01-01 02:00:00+00:00 | d1        |    10 |       1
+  2026-01-01 02:00:01+00:00 | d1        |     7 |       0
+  2026-01-01 02:00:02+00:00 | d1        |     7 |       7
+  2026-01-01 02:00:03+00:00 | d1        |     7 |       7
+  2026-01-01 02:00:04+00:00 | d1        |    50 |       1
+  2026-01-01 02:00:02+00:00 | d2        |     7 |       0
+  2026-01-01 02:00:01+00:00 | d3        |     7 |       0
+  2026-01-01 02:00:02+00:00 | d3        |     7 |       7
+  2026-01-01 02:00:03+00:00 | d3        |     7 |       0
+(9 rows)
+> SELECT time_bucket_gapfill(k_timestamp, '1s') AS bucket,
+       device_id, avg(value) AS value, count(value) AS samples
+FROM gap_matrix_ts
+WHERE device_id IN ('d1', 'd2', 'd3', 'd4')
+  AND k_timestamp >= '2026-01-01 01:59:59+00:00'
+  AND k_timestamp <= '2026-01-01 02:00:06+00:00'
+GROUP BY bucket, device_id
+FILL(PREVIOUS, 1000) ORDER BY device_id, bucket;
+           bucket           | device_id | value | samples
+----------------------------+-----------+-------+----------
+  2026-01-01 02:00:00+00:00 | d1        |    10 |       1
+  2026-01-01 02:00:01+00:00 | d1        |    10 |       0
+  2026-01-01 02:00:02+00:00 | d1        | NULL  |       0
+  2026-01-01 02:00:03+00:00 | d1        | NULL  |    NULL
+  2026-01-01 02:00:04+00:00 | d1        |    50 |       1
+  2026-01-01 02:00:02+00:00 | d2        | NULL  |       0
+  2026-01-01 02:00:01+00:00 | d3        | NULL  |       0
+  2026-01-01 02:00:02+00:00 | d3        | NULL  |       0
+  2026-01-01 02:00:03+00:00 | d3        | NULL  |       0
+(9 rows)
+> SELECT time_bucket_gapfill(k_timestamp, '1s') AS bucket,
+       device_id, avg(value) AS value, count(value) AS samples
+FROM gap_matrix_ts
+WHERE device_id IN ('d1', 'd2', 'd3', 'd4')
+  AND k_timestamp >= '2026-01-01 01:59:59+00:00'
+  AND k_timestamp <= '2026-01-01 02:00:06+00:00'
+GROUP BY bucket, device_id
+FILL(NEXT, 1000) ORDER BY device_id, bucket;
+           bucket           | device_id | value | samples
+----------------------------+-----------+-------+----------
+  2026-01-01 02:00:00+00:00 | d1        |    10 |       1
+  2026-01-01 02:00:01+00:00 | d1        | NULL  |       0
+  2026-01-01 02:00:02+00:00 | d1        | NULL  |    NULL
+  2026-01-01 02:00:03+00:00 | d1        |    50 |       1
+  2026-01-01 02:00:04+00:00 | d1        |    50 |       1
+  2026-01-01 02:00:02+00:00 | d2        | NULL  |       0
+  2026-01-01 02:00:01+00:00 | d3        | NULL  |       0
+  2026-01-01 02:00:02+00:00 | d3        | NULL  |       0
+  2026-01-01 02:00:03+00:00 | d3        | NULL  |       0
+(9 rows)
+> SELECT time_bucket_gapfill(k_timestamp, '1s') AS bucket,
+       device_id, avg(value) AS value, count(value) AS samples
+FROM gap_matrix_ts
+WHERE device_id IN ('d1', 'd2', 'd3', 'd4')
+  AND k_timestamp >= '2026-01-01 01:59:59+00:00'
+  AND k_timestamp <= '2026-01-01 02:00:06+00:00'
+GROUP BY bucket, device_id
+FILL(CLOSER, 1000) ORDER BY device_id, bucket;
+           bucket           | device_id | value | samples
+----------------------------+-----------+-------+----------
+  2026-01-01 02:00:00+00:00 | d1        |    10 |       1
+  2026-01-01 02:00:01+00:00 | d1        |    10 |       0
+  2026-01-01 02:00:02+00:00 | d1        | NULL  |       0
+  2026-01-01 02:00:03+00:00 | d1        |    50 |       1
+  2026-01-01 02:00:04+00:00 | d1        |    50 |       1
+  2026-01-01 02:00:02+00:00 | d2        | NULL  |       0
+  2026-01-01 02:00:01+00:00 | d3        | NULL  |       0
+  2026-01-01 02:00:02+00:00 | d3        | NULL  |       0
+  2026-01-01 02:00:03+00:00 | d3        | NULL  |       0
+(9 rows)
+> SELECT time_bucket_gapfill(k_timestamp, '1s') AS bucket,
+       device_id, avg(value) AS value, count(value) AS samples
+FROM gap_matrix_ts
+WHERE device_id IN ('d1', 'd2', 'd3', 'd4')
+  AND k_timestamp >= '2026-01-01 01:59:59+00:00'
+  AND k_timestamp <= '2026-01-01 02:00:06+00:00'
+GROUP BY bucket, device_id
+FILL(LINEAR, 1000, 1000) ORDER BY device_id, bucket;
+           bucket           | device_id | value | samples
+----------------------------+-----------+-------+----------
+  2026-01-01 02:00:00+00:00 | d1        |    10 |       1
+  2026-01-01 02:00:01+00:00 | d1        | NULL  |       0
+  2026-01-01 02:00:02+00:00 | d1        | NULL  |    NULL
+  2026-01-01 02:00:03+00:00 | d1        | NULL  |    NULL
+  2026-01-01 02:00:04+00:00 | d1        |    50 |       1
+  2026-01-01 02:00:02+00:00 | d2        | NULL  |       0
+  2026-01-01 02:00:01+00:00 | d3        | NULL  |       0
+  2026-01-01 02:00:02+00:00 | d3        | NULL  |       0
+  2026-01-01 02:00:03+00:00 | d3        | NULL  |       0
+(9 rows)
+> SELECT k_timestamp, device_id, avg(value) FROM gap_matrix_ts
+WHERE device_id = 'absent' GROUP BY k_timestamp, device_id
+FILL(CONSTANT, 7) ORDER BY device_id, k_timestamp;
+  k_timestamp | device_id | avg
+--------------+-----------+------
+(0 rows)
+> SELECT time_bucket_gapfill(k_timestamp, '1s') AS bucket, device_id, avg(value)
+FROM gap_matrix_ts WHERE device_id = 'absent' GROUP BY bucket, device_id
+FILL(PREVIOUS) ORDER BY device_id, bucket;
+  bucket | device_id | avg
+---------+-----------+------
+(0 rows)
+> PREPARE fill_reuse (TIMESTAMPTZ, TIMESTAMPTZ, VARCHAR) AS
+SELECT k_timestamp, v, w FROM candidate_ts
+WHERE device_id = $3 AND k_timestamp >= $1 AND k_timestamp <= $2
+FILL(NEXT) ORDER BY k_timestamp;
+PREPARE
+> EXECUTE fill_reuse('2026-01-01 00:00:01+00:00', '2026-01-01 00:00:03+00:00', 'd1');
+         k_timestamp        |  v   |  w
+----------------------------+------+-------
+  2026-01-01 00:00:01+00:00 |   10 |  200
+  2026-01-01 00:00:02+00:00 | NULL |  200
+  2026-01-01 00:00:03+00:00 | NULL | NULL
+(3 rows)
+> EXECUTE fill_reuse('2026-01-01 00:00:03+00:00', '2026-01-01 00:00:03+00:00', 'd1');
+         k_timestamp        |  v   |  w
+----------------------------+------+-------
+  2026-01-01 00:00:03+00:00 | NULL | NULL
+(1 row)
+> EXECUTE fill_reuse('2026-01-01 00:00:04+00:00', '2026-01-01 00:00:01+00:00', 'd1');
+  k_timestamp | v | w
+--------------+---+----
+(0 rows)
+> EXECUTE fill_reuse('2026-01-01 00:00:00+00:00', '2026-01-01 00:00:07+00:00', 'd2');
+         k_timestamp        |  v   |  w
+----------------------------+------+-------
+  2026-01-01 00:00:01+00:00 | 1000 | 2000
+  2026-01-01 00:00:03+00:00 | NULL | NULL
+(2 rows)
+> EXECUTE fill_reuse(NULL, '2026-01-01 00:00:07+00:00', 'd1');
+  k_timestamp | v | w
+--------------+---+----
+(0 rows)
+> EXECUTE fill_reuse('2026-01-01 00:00:00+00:00', '2026-01-01 00:00:07+00:00', 'd1');
+         k_timestamp        |  v   |  w
+----------------------------+------+-------
+  2026-01-01 00:00:00+00:00 |   10 |  200
+  2026-01-01 00:00:01+00:00 |   10 |  200
+  2026-01-01 00:00:02+00:00 |   40 |  200
+  2026-01-01 00:00:03+00:00 |   40 |  500
+  2026-01-01 00:00:04+00:00 |   40 |  500
+  2026-01-01 00:00:05+00:00 | NULL |  500
+  2026-01-01 00:00:06+00:00 | NULL | NULL
+  2026-01-01 00:00:07+00:00 | NULL | NULL
+(8 rows)
+> DEALLOCATE fill_reuse;
+DEALLOCATE
+> PREPARE fill_point (TIMESTAMPTZ) AS
+SELECT k_timestamp, temperature FROM metric_ts
+WHERE plant_id = '1002' AND device_id = '101' AND k_timestamp = $1
+FILL(PREVIOUS);
+PREPARE
+> EXECUTE fill_point('2025-11-26 13:41:00+00:00');
+         k_timestamp        | temperature
+----------------------------+--------------
+  2025-11-26 13:41:00+00:00 |          90
+(1 row)
+> EXECUTE fill_point('2025-11-26 13:40:00+00:00');
+         k_timestamp        | temperature
+----------------------------+--------------
+  2025-11-26 13:40:00+00:00 |          90
+(1 row)
+> DEALLOCATE fill_point;
+DEALLOCATE
+> SELECT k_timestamp, coalesce(v, 0) FROM candidate_ts
+WHERE device_id = 'd1' FILL(PREVIOUS);
+ERROR: FILL projections require direct columns or aggregate results
+SQLSTATE: 0A000
+> SELECT device_id, avg(v) + 1 FROM candidate_ts
+GROUP BY device_id FILL(CONSTANT, 7);
+ERROR: FILL projections require direct columns or aggregate results
+SQLSTATE: 0A000
+> SELECT v FROM candidate_ts WHERE device_id = 'd1' AND v = w FILL(PREVIOUS);
+ERROR: unsupported expression in FILL filter
+SQLSTATE: 0A000
+> SELECT v FROM candidate_ts WHERE device_id = 'd1' AND v + 1 > 0 FILL(PREVIOUS);
+ERROR: unsupported expression in FILL filter
+SQLSTATE: 0A000
+> SELECT v FROM candidate_ts WHERE device_id LIKE 'd%' FILL(PREVIOUS);
+ERROR: unsupported expression in FILL filter
+SQLSTATE: 0A000
+> SELECT v FROM candidate_ts WHERE device_id = 'd1' AND EXISTS (SELECT 1) FILL(PREVIOUS);
+ERROR: unsupported expression in FILL filter
+SQLSTATE: 0A000
+> SELECT k_timestamp, row_number() OVER () FROM candidate_ts
+WHERE device_id = 'd1' FILL(PREVIOUS);
+ERROR: FILL does not support window or generator expressions
+SQLSTATE: 0A000
+> SELECT * FROM (SELECT k_timestamp, v FROM candidate_ts
+WHERE device_id = 'd1' FILL(PREVIOUS)) AS filled;
+ERROR: result-set FILL requires a standalone SELECT
+SQLSTATE: 0A000
+> SELECT (SELECT v FROM candidate_ts WHERE device_id = 'single' FILL(PREVIOUS));
+ERROR: result-set FILL requires a standalone SELECT
+SQLSTATE: 0A000
+> (SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(PREVIOUS))
+UNION ALL (SELECT v FROM candidate_ts WHERE device_id = 'd2');
+ERROR: result-set FILL requires a standalone SELECT
+SQLSTATE: 0A000
+> CREATE TABLE defaultdb.fill_forbidden_ctas AS
+SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(PREVIOUS);
+ERROR: result-set FILL requires a standalone SELECT
+SQLSTATE: 0A000
+> CREATE VIEW defaultdb.fill_forbidden_view AS
+SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(PREVIOUS);
+ERROR: result-set FILL requires a standalone SELECT
+SQLSTATE: 0A000
+> WITH filled AS (SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(PREVIOUS))
+SELECT * FROM filled;
+ERROR: FILL clause is not supported in WITH...AS...
+SQLSTATE: 42601
+> SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(PREVIOUS) LIMIT 1;
+ERROR: at or near "limit" with offset 65: syntax error
+SQLSTATE: 42601
+DETAIL: source SQL:
+SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(PREVIOUS) LIMIT 1
+                                                                 ^
+> SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(PREVIOUS) OFFSET 1;
+ERROR: at or near "offset" with offset 65: syntax error
+SQLSTATE: 42601
+DETAIL: source SQL:
+SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(PREVIOUS) OFFSET 1
+                                                                 ^
+> SELECT DISTINCT v FROM candidate_ts WHERE device_id = 'd1' FILL(PREVIOUS);
+ERROR: at or near "fill" with offset 59: syntax error
+SQLSTATE: 42601
+DETAIL: source SQL:
+SELECT DISTINCT v FROM candidate_ts WHERE device_id = 'd1' FILL(PREVIOUS)
+                                                           ^
+> SELECT device_id, avg(v) FROM candidate_ts
+GROUP BY device_id HAVING count(*) > 0 FILL(PREVIOUS);
+ERROR: at or near "fill" with offset 82: syntax error
+SQLSTATE: 42601
+DETAIL: source SQL:
+SELECT device_id, avg(v) FROM candidate_ts
+GROUP BY device_id HAVING count(*) > 0 FILL(PREVIOUS)
+                                       ^
+> SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(PREVIOUS, 9223372036854775808);
+ERROR: at or near ")" with offset 84: syntax error: numeric constant out of int64 range
+SQLSTATE: 22003
+DETAIL: source SQL:
+SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(PREVIOUS, 9223372036854775808)
+                                                                                    ^
+> SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(CLOSER, 1, 2);
+ERROR: at or near "," with offset 64: syntax error
+SQLSTATE: 42601
+DETAIL: source SQL:
+SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(CLOSER, 1, 2)
+                                                                ^
+HINT: try \h SELECT
+> SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(CONSTANT);
+ERROR: at or near ")" with offset 63: syntax error
+SQLSTATE: 42601
+DETAIL: source SQL:
+SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(CONSTANT)
+                                                               ^
+HINT: try \h SELECT
+> SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(CONSTANT, abs(-7));
+ERROR: CONSTANT FILL: Only constant is supported: abs(-7)
+SQLSTATE: 42601
+> SELECT v FROM candidate_ts WHERE device_id = 'd1' AND FALSE
+FILL(CONSTANT, CAST('invalid' AS INT));
+ERROR: could not parse "invalid" as type int: strconv.ParseInt: parsing "invalid": invalid syntax
+SQLSTATE: 22P02
+> SELECT device_id, k_timestamp, v, w, group_key, label FROM candidate_ts
+ORDER BY device_id, k_timestamp;
+  device_id |        k_timestamp        |  v   |  w   | group_key | label
+------------+---------------------------+------+------+-----------+--------
+  d1        | 2026-01-01 00:00:00+00:00 | NULL | NULL | a         | NULL
+  d1        | 2026-01-01 00:00:01+00:00 |   10 | NULL | a         | NULL
+  d1        | 2026-01-01 00:00:02+00:00 | NULL |  200 | a         | NULL
+  d1        | 2026-01-01 00:00:03+00:00 | NULL | NULL | a         | NULL
+  d1        | 2026-01-01 00:00:04+00:00 |   40 | NULL | a         | NULL
+  d1        | 2026-01-01 00:00:05+00:00 | NULL |  500 | a         | NULL
+  d1        | 2026-01-01 00:00:06+00:00 | NULL | NULL | a         | NULL
+  d1        | 2026-01-01 00:00:07+00:00 | NULL | NULL | a         | NULL
+  d2        | 2026-01-01 00:00:01+00:00 | 1000 | 2000 | b         | other
+  d2        | 2026-01-01 00:00:03+00:00 | NULL | NULL | b         | other
+  d3        | 2026-01-01 00:00:00+00:00 | NULL | NULL | NULL      | NULL
+  d3        | 2026-01-01 00:00:03+00:00 | NULL | NULL | NULL      | NULL
+  nullone   | 2026-01-01 00:00:02+00:00 | NULL | NULL | NULL      | NULL
+  single    | 2026-01-01 00:00:02+00:00 |    0 |    0 |           |
+(14 rows)
+> SELECT plant_id, device_id, count(*) AS original_rows,
+       count(temperature) AS original_nonnull FROM metric_ts
+GROUP BY plant_id, device_id ORDER BY plant_id, device_id;
+  plant_id | device_id | original_rows | original_nonnull
+-----------+-----------+---------------+-------------------
+  1002     | 101       |             6 |                3
+  1002     | 102       |             4 |                3
+  1003     | 101       |             4 |                3
+(3 rows)
+> SELECT table_name FROM [SHOW TABLES FROM defaultdb]
+WHERE table_name IN ('fill_forbidden_ctas', 'fill_forbidden_view') ORDER BY table_name;
+  table_name
+--------------
+(0 rows)
+> CREATE TABLE timestamp_fill_ts (
+    k_timestamp TIMESTAMPTZ NOT NULL,
+    observed_at TIMESTAMP,
+    received_at TIMESTAMPTZ,
+    value INT8
+) TAGS (device_id INT NOT NULL) PRIMARY TAGS (device_id);
+CREATE TABLE
+> INSERT INTO timestamp_fill_ts VALUES
+('2026-01-01 03:00:00+00:00', '2025-12-31 23:00:00', '2026-01-01 07:00:00+08:00', 10, 1),
+('2026-01-01 03:01:00+00:00', NULL, NULL, NULL, 1),
+('2026-01-01 03:02:00+00:00', '2026-01-01 01:00:00', '2026-01-01 09:00:00+08:00', 30, 1);
+INSERT 3
+> SELECT * FROM timestamp_fill_ts WHERE device_id = 1
+FILL(PREVIOUS) ORDER BY k_timestamp;
+         k_timestamp        |     observed_at     |        received_at        | value | device_id
+----------------------------+---------------------+---------------------------+-------+------------
+  2026-01-01 03:00:00+00:00 | 2025-12-31 23:00:00 | 2025-12-31 23:00:00+00:00 |    10 |         1
+  2026-01-01 03:01:00+00:00 | 2025-12-31 23:00:00 | 2025-12-31 23:00:00+00:00 |    10 |         1
+  2026-01-01 03:02:00+00:00 | 2026-01-01 01:00:00 | 2026-01-01 01:00:00+00:00 |    30 |         1
+(3 rows)
+> SELECT * FROM timestamp_fill_ts WHERE device_id = 1
+FILL(NEXT) ORDER BY k_timestamp;
+         k_timestamp        |     observed_at     |        received_at        | value | device_id
+----------------------------+---------------------+---------------------------+-------+------------
+  2026-01-01 03:00:00+00:00 | 2025-12-31 23:00:00 | 2025-12-31 23:00:00+00:00 |    10 |         1
+  2026-01-01 03:01:00+00:00 | 2026-01-01 01:00:00 | 2026-01-01 01:00:00+00:00 |    30 |         1
+  2026-01-01 03:02:00+00:00 | 2026-01-01 01:00:00 | 2026-01-01 01:00:00+00:00 |    30 |         1
+(3 rows)
+> SELECT * FROM timestamp_fill_ts WHERE device_id = 1
+FILL(CLOSER) ORDER BY k_timestamp;
+         k_timestamp        |     observed_at     |        received_at        | value | device_id
+----------------------------+---------------------+---------------------------+-------+------------
+  2026-01-01 03:00:00+00:00 | 2025-12-31 23:00:00 | 2025-12-31 23:00:00+00:00 |    10 |         1
+  2026-01-01 03:01:00+00:00 | 2025-12-31 23:00:00 | 2025-12-31 23:00:00+00:00 |    10 |         1
+  2026-01-01 03:02:00+00:00 | 2026-01-01 01:00:00 | 2026-01-01 01:00:00+00:00 |    30 |         1
+(3 rows)
+> SELECT * FROM timestamp_fill_ts WHERE device_id = 1
+FILL(LINEAR) ORDER BY k_timestamp;
+         k_timestamp        |     observed_at     |        received_at        | value | device_id
+----------------------------+---------------------+---------------------------+-------+------------
+  2026-01-01 03:00:00+00:00 | 2025-12-31 23:00:00 | 2025-12-31 23:00:00+00:00 |    10 |         1
+  2026-01-01 03:01:00+00:00 | NULL                | NULL                      |    20 |         1
+  2026-01-01 03:02:00+00:00 | 2026-01-01 01:00:00 | 2026-01-01 01:00:00+00:00 |    30 |         1
+(3 rows)
+> SELECT * FROM timestamp_fill_ts WHERE device_id = 1
+FILL(CONSTANT, CAST('2026-01-02 00:00:00' AS TIMESTAMP)) ORDER BY k_timestamp;
+         k_timestamp        |     observed_at     |        received_at        | value | device_id
+----------------------------+---------------------+---------------------------+-------+------------
+  2026-01-01 03:00:00+00:00 | 2025-12-31 23:00:00 | 2025-12-31 23:00:00+00:00 |    10 |         1
+  2026-01-01 03:01:00+00:00 | 2026-01-02 00:00:00 | NULL                      |  NULL |         1
+  2026-01-01 03:02:00+00:00 | 2026-01-01 01:00:00 | 2026-01-01 01:00:00+00:00 |    30 |         1
+(3 rows)
+> SELECT * FROM timestamp_fill_ts WHERE device_id = 1
+FILL(CONSTANT, CAST('2026-01-02 00:00:00+00:00' AS TIMESTAMPTZ)) ORDER BY k_timestamp;
+         k_timestamp        |     observed_at     |        received_at        | value | device_id
+----------------------------+---------------------+---------------------------+-------+------------
+  2026-01-01 03:00:00+00:00 | 2025-12-31 23:00:00 | 2025-12-31 23:00:00+00:00 |    10 |         1
+  2026-01-01 03:01:00+00:00 | NULL                | 2026-01-02 00:00:00+00:00 |  NULL |         1
+  2026-01-01 03:02:00+00:00 | 2026-01-01 01:00:00 | 2026-01-01 01:00:00+00:00 |    30 |         1
+(3 rows)
+> SET timezone = 'Asia/Shanghai';
+SET
+> SELECT * FROM timestamp_fill_ts WHERE device_id = 1
+FILL(LINEAR) ORDER BY k_timestamp DESC;
+         k_timestamp        |     observed_at     |        received_at        | value | device_id
+----------------------------+---------------------+---------------------------+-------+------------
+  2026-01-01 11:02:00+08:00 | 2026-01-01 01:00:00 | 2026-01-01 09:00:00+08:00 |    30 |         1
+  2026-01-01 11:01:00+08:00 | NULL                | NULL                      |    20 |         1
+  2026-01-01 11:00:00+08:00 | 2025-12-31 23:00:00 | 2026-01-01 07:00:00+08:00 |    10 |         1
+(3 rows)
+> SET timezone = 'UTC';
+SET
+> CREATE TABLE long_span_ts (
+    k_timestamp TIMESTAMPTZ NOT NULL, value INT8
+) TAGS (device_id INT NOT NULL) PRIMARY TAGS (device_id);
+CREATE TABLE
+> INSERT INTO long_span_ts VALUES
+('1800-01-01 00:00:00+00:00', -10, 1),
+('2000-01-01 00:00:00+00:00', NULL, 1),
+('2400-01-01 00:00:00+00:00', 20, 1);
+INSERT 3
+> SELECT k_timestamp, value FROM long_span_ts WHERE device_id = 1
+FILL(PREVIOUS, 9223372036854775807) ORDER BY k_timestamp;
+         k_timestamp        | value
+----------------------------+--------
+  1800-01-01 00:00:00+00:00 |   -10
+  2000-01-01 00:00:00+00:00 |   -10
+  2400-01-01 00:00:00+00:00 |    20
+(3 rows)
+> SELECT k_timestamp, value FROM long_span_ts WHERE device_id = 1
+FILL(NEXT, 9223372036854775807) ORDER BY k_timestamp;
+         k_timestamp        | value
+----------------------------+--------
+  1800-01-01 00:00:00+00:00 |   -10
+  2000-01-01 00:00:00+00:00 |    20
+  2400-01-01 00:00:00+00:00 |    20
+(3 rows)
+> SELECT k_timestamp, value FROM long_span_ts WHERE device_id = 1
+FILL(CLOSER) ORDER BY k_timestamp;
+         k_timestamp        | value
+----------------------------+--------
+  1800-01-01 00:00:00+00:00 |   -10
+  2000-01-01 00:00:00+00:00 |   -10
+  2400-01-01 00:00:00+00:00 |    20
+(3 rows)
+> SELECT k_timestamp, value FROM long_span_ts WHERE device_id = 1
+FILL(LINEAR) ORDER BY k_timestamp;
+         k_timestamp        | value
+----------------------------+--------
+  1800-01-01 00:00:00+00:00 |   -10
+  2000-01-01 00:00:00+00:00 |     0
+  2400-01-01 00:00:00+00:00 |    20
+(3 rows)
+> INSERT INTO integer_linear_ts VALUES
+('2025-11-26 15:00:00+00:00', 0, 'positive'),
+('2025-11-26 15:01:00+00:00', NULL, 'positive'),
+('2025-11-26 15:03:00+00:00', 10, 'positive'),
+('2025-11-26 15:00:00+00:00', 0, 'negative'),
+('2025-11-26 15:01:00+00:00', NULL, 'negative'),
+('2025-11-26 15:03:00+00:00', -10, 'negative');
+INSERT 6
+> SELECT device_id, k_timestamp, value FROM integer_linear_ts
+WHERE device_id IN ('positive', 'negative')
+FILL(LINEAR) ORDER BY device_id, k_timestamp;
+  device_id |        k_timestamp        | value
+------------+---------------------------+--------
+  negative  | 2025-11-26 15:00:00+00:00 |     0
+  negative  | 2025-11-26 15:01:00+00:00 |    -3
+  negative  | 2025-11-26 15:03:00+00:00 |   -10
+  positive  | 2025-11-26 15:00:00+00:00 |     0
+  positive  | 2025-11-26 15:01:00+00:00 |     3
+  positive  | 2025-11-26 15:03:00+00:00 |    10
+(6 rows)
+> SELECT device_id, dimension, time_bucket_gapfill(k_timestamp, '1s') AS bucket,
+       avg(value) AS value FROM grouped_fill_ts
+GROUP BY device_id, dimension, bucket
+FILL(LINEAR) ORDER BY device_id, dimension NULLS FIRST, bucket;
+  device_id | dimension |          bucket           |         value
+------------+-----------+---------------------------+------------------------
+  g1        | a         | 2026-01-01 01:00:00+00:00 |                    10
+  g1        | a         | 2026-01-01 01:00:01+00:00 | 15.000000000000000000
+  g1        | a         | 2026-01-01 01:00:02+00:00 | 20.000000000000000000
+  g1        | a         | 2026-01-01 01:00:03+00:00 | 25.000000000000000000
+  g1        | a         | 2026-01-01 01:00:04+00:00 |                    30
+  g1        | b         | 2026-01-01 01:00:01+00:00 |                   100
+  g1        | b         | 2026-01-01 01:00:02+00:00 | 150.00000000000000000
+  g1        | b         | 2026-01-01 01:00:03+00:00 | 200.00000000000000000
+  g1        | b         | 2026-01-01 01:00:04+00:00 | 250.00000000000000000
+  g1        | b         | 2026-01-01 01:00:05+00:00 |                   300
+  g2        | NULL      | 2026-01-01 01:00:00+00:00 |                     7
+  g2        | NULL      | 2026-01-01 01:00:01+00:00 | 7.5000000000000000000
+  g2        | NULL      | 2026-01-01 01:00:02+00:00 | 8.0000000000000000000
+  g2        | NULL      | 2026-01-01 01:00:03+00:00 | 8.5000000000000000000
+  g2        | NULL      | 2026-01-01 01:00:04+00:00 |                     9
+(15 rows)
+> SELECT time_bucket_gapfill(k_timestamp, '1s') AS bucket,
+       device_id, avg(value) AS value FROM gap_matrix_ts
+GROUP BY bucket, device_id
+FILL(LINEAR) ORDER BY value DESC NULLS LAST, device_id, bucket;
+           bucket           | device_id |         value
+----------------------------+-----------+------------------------
+  2026-01-01 02:00:04+00:00 | d1        |                    50
+  2026-01-01 02:00:03+00:00 | d1        | 40.000000000000000000
+  2026-01-01 02:00:02+00:00 | d1        | 30.000000000000000000
+  2026-01-01 02:00:01+00:00 | d1        | 20.000000000000000000
+  2026-01-01 02:00:00+00:00 | d1        |                    10
+  2026-01-01 02:00:02+00:00 | d2        | NULL
+  2026-01-01 02:00:01+00:00 | d3        | NULL
+  2026-01-01 02:00:02+00:00 | d3        | NULL
+  2026-01-01 02:00:03+00:00 | d3        | NULL
+(9 rows)
+> CREATE TABLE defaultdb.ts_fill_extension_sink (value INT8);
+CREATE TABLE
+> SELECT value FROM defaultdb.ts_fill_extension_sink WHERE value = 1 FILL(PREVIOUS);
+ERROR: FILL is only supported for use in single time series table query.
+SQLSTATE: 42601
+> SELECT a.v FROM candidate_ts AS a JOIN candidate_ts AS b
+ON a.device_id = b.device_id WHERE a.device_id = 'd1' FILL(PREVIOUS);
+ERROR: FILL is only supported for use in single time series table query.
+SQLSTATE: 42601
+> INSERT INTO defaultdb.ts_fill_extension_sink
+SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(PREVIOUS);
+ERROR: FILL is only supported for use in single time series table query.
+SQLSTATE: 42601
+> SELECT v FROM (SELECT * FROM candidate_ts) AS source
+WHERE device_id = 'd1' FILL(PREVIOUS);
+ERROR: FILL is only supported for use in single time series table query.
+SQLSTATE: 42601
+> SELECT v FROM candidate_ts WHERE device_id = 'd1' AND CAST(v AS FLOAT8) > 1 FILL(NEXT);
+ERROR: unsupported expression in FILL filter
+SQLSTATE: 0A000
+> SELECT DISTINCT ON (v) v FROM candidate_ts WHERE device_id = 'd1' FILL(PREVIOUS);
+ERROR: at or near "fill" with offset 66: syntax error
+SQLSTATE: 42601
+DETAIL: source SQL:
+SELECT DISTINCT ON (v) v FROM candidate_ts WHERE device_id = 'd1' FILL(PREVIOUS)
+                                                                  ^
+> SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(NEXT, '1000');
+ERROR: at or near "1000" with offset 61: syntax error
+SQLSTATE: 42601
+DETAIL: source SQL:
+SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(NEXT, '1000')
+                                                             ^
+HINT: try \h SELECT
+> SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(LINEAR, NULL);
+ERROR: at or near "null" with offset 63: syntax error
+SQLSTATE: 42601
+DETAIL: source SQL:
+SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(LINEAR, NULL)
+                                                               ^
+HINT: try \h SELECT
+> SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(EXACT, true);
+ERROR: at or near "," with offset 60: syntax error
+SQLSTATE: 42601
+DETAIL: source SQL:
+SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(EXACT, true)
+                                                            ^
+HINT: try \h SELECT
+> SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(CONSTANT, 7, 1000);
+ERROR: at or near "," with offset 66: syntax error
+SQLSTATE: 42601
+DETAIL: source SQL:
+SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(CONSTANT, 7, 1000)
+                                                                  ^
+HINT: try \h SELECT
+> PREPARE fill_bad_constant (INT8) AS
+SELECT v FROM candidate_ts WHERE device_id = 'd1' FILL(CONSTANT, $1);
+ERROR: CONSTANT FILL: Only constant is supported: $1
+SQLSTATE: 42601
+> SELECT count(*) AS rows_written FROM defaultdb.ts_fill_extension_sink;
+  rows_written
+----------------
+             0
+(1 row)
+> DROP TABLE defaultdb.ts_fill_extension_sink;
+DROP TABLE
+> SELECT count(*) AS rows_after_errors, count(v) AS nonnull_after_errors
+FROM candidate_ts;
+  rows_after_errors | nonnull_after_errors
+--------------------+-----------------------
+                 14 |                    4
+(1 row)
+> CREATE PROCEDURE fill_detail_proc(from_time TIMESTAMPTZ, to_time TIMESTAMPTZ, measurement VARCHAR) $$BEGIN SELECT k_timestamp, v, w FROM candidate_ts WHERE device_id = measurement AND k_timestamp >= from_time AND k_timestamp <= to_time FILL(PREVIOUS) ORDER BY k_timestamp; END $$;
+CREATE PROCEDURE
+> CALL fill_detail_proc('2026-01-01 00:00:00+00:00', '2026-01-01 00:00:07+00:00', 'd1');
+         k_timestamp        |  v   |  w
+----------------------------+------+-------
+  2026-01-01 00:00:00+00:00 | NULL | NULL
+  2026-01-01 00:00:01+00:00 |   10 | NULL
+  2026-01-01 00:00:02+00:00 |   10 |  200
+  2026-01-01 00:00:03+00:00 |   10 |  200
+  2026-01-01 00:00:04+00:00 |   40 |  200
+  2026-01-01 00:00:05+00:00 |   40 |  500
+  2026-01-01 00:00:06+00:00 |   40 |  500
+  2026-01-01 00:00:07+00:00 |   40 |  500
+(8 rows)
+> CALL fill_detail_proc('2026-01-01 00:00:03+00:00', '2026-01-01 00:00:03+00:00', 'd1');
+         k_timestamp        |  v   |  w
+----------------------------+------+-------
+  2026-01-01 00:00:03+00:00 | NULL | NULL
+(1 row)
+> CALL fill_detail_proc('2026-01-01 00:00:04+00:00', '2026-01-01 00:00:01+00:00', 'd1');
+--
+(0 rows)
+> CALL fill_detail_proc('2026-01-01 00:00:00+00:00', '2026-01-01 00:00:07+00:00', 'd2');
+         k_timestamp        |  v   |  w
+----------------------------+------+-------
+  2026-01-01 00:00:01+00:00 | 1000 | 2000
+  2026-01-01 00:00:03+00:00 | 1000 | 2000
+(2 rows)
+> CALL fill_detail_proc('2026-01-01 00:00:00+00:00', '2026-01-01 00:00:07+00:00', 'd1');
+         k_timestamp        |  v   |  w
+----------------------------+------+-------
+  2026-01-01 00:00:00+00:00 | NULL | NULL
+  2026-01-01 00:00:01+00:00 |   10 | NULL
+  2026-01-01 00:00:02+00:00 |   10 |  200
+  2026-01-01 00:00:03+00:00 |   10 |  200
+  2026-01-01 00:00:04+00:00 |   40 |  200
+  2026-01-01 00:00:05+00:00 |   40 |  500
+  2026-01-01 00:00:06+00:00 |   40 |  500
+  2026-01-01 00:00:07+00:00 |   40 |  500
+(8 rows)
+> CALL fill_detail_proc('2026-01-01 00:00:02+00:00', '2026-01-01 00:00:03+00:00', 'd1');
+         k_timestamp        |  v   |  w
+----------------------------+------+------
+  2026-01-01 00:00:02+00:00 | NULL | 200
+  2026-01-01 00:00:03+00:00 | NULL | 200
+(2 rows)
+> CALL fill_detail_proc('2026-01-01 00:00:00+00:00', '2026-01-01 00:00:07+00:00', 'absent');
+--
+(0 rows)
+> CREATE PROCEDURE fill_group_proc(measurement VARCHAR) $$BEGIN SELECT k_timestamp, avg(v) AS value FROM candidate_ts WHERE device_id = measurement GROUP BY k_timestamp, device_id FILL(LINEAR) ORDER BY k_timestamp; END $$;
+CREATE PROCEDURE
+> CALL fill_group_proc('d1');
+         k_timestamp        |         value
+----------------------------+------------------------
+  2026-01-01 00:00:00+00:00 | NULL
+  2026-01-01 00:00:01+00:00 |                    10
+  2026-01-01 00:00:02+00:00 | 20.000000000000000000
+  2026-01-01 00:00:03+00:00 | 30.000000000000000000
+  2026-01-01 00:00:04+00:00 |                    40
+  2026-01-01 00:00:05+00:00 | NULL
+  2026-01-01 00:00:06+00:00 | NULL
+  2026-01-01 00:00:07+00:00 | NULL
+(8 rows)
+> CALL fill_group_proc('d3');
+         k_timestamp        | value
+----------------------------+--------
+  2026-01-01 00:00:00+00:00 | NULL
+  2026-01-01 00:00:03+00:00 | NULL
+(2 rows)
+> CALL fill_group_proc('absent');
+--
+(0 rows)
+> CALL fill_group_proc('d1');
+         k_timestamp        |         value
+----------------------------+------------------------
+  2026-01-01 00:00:00+00:00 | NULL
+  2026-01-01 00:00:01+00:00 |                    10
+  2026-01-01 00:00:02+00:00 | 20.000000000000000000
+  2026-01-01 00:00:03+00:00 | 30.000000000000000000
+  2026-01-01 00:00:04+00:00 |                    40
+  2026-01-01 00:00:05+00:00 | NULL
+  2026-01-01 00:00:06+00:00 | NULL
+  2026-01-01 00:00:07+00:00 | NULL
+(8 rows)
+> USE defaultdb;
+SET
+> DROP DATABASE ts_fill_extension_test CASCADE;
+DROP DATABASE

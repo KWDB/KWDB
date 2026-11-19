@@ -1679,7 +1679,15 @@ func (m *Memo) checkAggStatisticUsable(aggs []AggregationsItem) bool {
 			if !m.tsInputIsFirstColumn(t.Child(0).(opt.ScalarExpr), t.Child(1).(opt.ScalarExpr)) {
 				return false
 			}
-		case *SumExpr, *MinExpr, *MaxExpr, *CountExpr, *AvgExpr, *CountRowsExpr, *ConstAggExpr, *MinExtendExpr, *MaxExtendExpr:
+		case *ConstAggExpr:
+			// Tag constants are handled above storage. Metric constants (including
+			// the timestamp) would send ANY_NOT_NULL to a storage iterator that
+			// cannot execute it, so retain the aggregation over a regular scan.
+			if input, ok := t.Input.(*VariableExpr); ok &&
+				m.Metadata().ColumnMeta(input.Col).TSType == opt.TSColNormal {
+				return false
+			}
+		case *SumExpr, *MinExpr, *MaxExpr, *CountExpr, *AvgExpr, *CountRowsExpr, *MinExtendExpr, *MaxExtendExpr:
 		default:
 			return false
 		}
@@ -1980,6 +1988,10 @@ func (m *Memo) CheckWhiteListAndAddSynchronizeImp(src *RelExpr) (ret CrossEngChe
 	case *ValuesExpr:
 		return ret
 	case *Max1RowExpr: // local plan ,so can not add synchronizer
+		return m.dealCanNotAddSynchronize(&source.Input)
+	case *TSFillExpr:
+		// Result-set fill runs in the relational engine. Do not push it into
+		// the time-series engine through a synchronizer.
 		return m.dealCanNotAddSynchronize(&source.Input)
 	case *OrdinalityExpr: // local plan ,so can not add synchronizer
 		return m.dealCanNotAddSynchronize(&source.Input)

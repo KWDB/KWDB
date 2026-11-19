@@ -37,6 +37,9 @@ type InternalExecutorSessionDataOverride struct {
 	ApplicationName string
 	// SearchPath represents the namespaces to search in.
 	SearchPath *sessiondata.SearchPath
+	// DistSQLMode overrides the DistSQL execution mode for this internal
+	// statement. nil preserves the default InternalExecutor behavior.
+	DistSQLMode *sessiondata.DistSQLExecMode
 }
 
 // NoSessionDataOverride is the empty InternalExecutorSessionDataOverride which

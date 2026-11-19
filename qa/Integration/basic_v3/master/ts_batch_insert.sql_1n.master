@@ -503,5 +503,11 @@ INSERT 202
 ---------
     402
 (1 row)
+> SET CLUSTER SETTING ts.rows_per_block.min_limit = default;
+SET CLUSTER SETTING
+> SET CLUSTER SETTING ts.rows_per_block.max_limit = default;
+SET CLUSTER SETTING
+> use defaultdb;
+SET
 > drop database tsdb;
 DROP DATABASE

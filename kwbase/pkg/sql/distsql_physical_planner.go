@@ -454,6 +454,7 @@ func (dsp *DistSQLPlanner) mustWrapNode(planCtx *PlanningCtx, node planNode) boo
 	case *joinNode:
 	case *limitNode:
 	case *lookupJoinNode:
+	case *tsFillNode:
 	case *ordinalityNode:
 	case *projectSetNode:
 	case *renderNode:
@@ -582,6 +583,8 @@ func (dsp *DistSQLPlanner) checkSupportForNode(node planNode) (distRecommendatio
 		}
 		return shouldDistribute, nil
 
+	case *tsFillNode:
+		return dsp.checkSupportForNode(n.source)
 	case *projectSetNode:
 		return dsp.checkSupportForNode(n.source)
 
@@ -5727,6 +5730,8 @@ func (dsp *DistSQLPlanner) createPlanForNode(
 	case *lookupJoinNode:
 		plan, err = dsp.createPlanForLookupJoin(planCtx, n)
 
+	case *tsFillNode:
+		plan, err = dsp.createPlanForTSFill(planCtx, n)
 	case *ordinalityNode:
 		plan, err = dsp.createPlanForOrdinality(planCtx, n)
 

@@ -326,6 +326,9 @@ func (p *planner) checkStreamQuery(query *tree.Select, tableDesc *MutableTableDe
 		return errors.Newf("stream query is invalid: %s", query.String())
 	}
 
+	if err := checkStreamFill(selectClause, tableDesc); err != nil {
+		return err
+	}
 	if len(selectClause.GroupBy) != 0 {
 		return p.checkStreamAggQuery(selectClause, tableDesc)
 	}
@@ -957,4 +960,101 @@ func waitCDCStatusChanged(
 			return
 		}
 	}
+}
+
+// checkStreamFill leaves the existing point-query boundary intact. Result-set
+// filling requires a bounded SELECT and cannot become a continuous definition.
+// It runs at DDL validation and again when a stream query is planned.
+func checkStreamFill(sel *tree.SelectClause, desc *MutableTableDescriptor) error {
+	if sel.Fill.FillType == tree.DefaultFillType {
+		return nil
+	}
+	unsupported := func() error {
+		return pgerror.New(pgcode.FeatureNotSupported, "result-set FILL is not supported in a stream query")
+	}
+	if len(sel.GroupBy) > 0 || sel.Where == nil || len(desc.Columns) == 0 {
+		return unsupported()
+	}
+	timestamp := desc.Columns[0].Name
+	tags := make(map[string]bool)
+	for _, col := range desc.Columns {
+		if col.IsPrimaryTagCol() {
+			tags[col.Name] = true
+		}
+	}
+	column := func(e tree.Expr) string {
+		switch c := tree.StripParens(e).(type) {
+		case *tree.UnresolvedName:
+			if !c.Star {
+				return c.Parts[0]
+			}
+		case *tree.ColumnItem:
+			return string(c.ColumnName)
+		}
+		return ""
+	}
+	// The SQL planner decides whether these expressions normalize to constants.
+	// This check only excludes row-dependent operands and subqueries, so it does
+	// not reject legacy constants expressed through arithmetic or functions.
+	constantCandidate := func(e tree.Expr) bool {
+		valid := true
+		if _, err := tree.SimpleVisit(e, func(e tree.Expr) (bool, tree.Expr, error) {
+			switch e.(type) {
+			case *tree.UnresolvedName, *tree.ColumnItem, *tree.Subquery:
+				valid = false
+				return false, e, nil
+			default:
+				return true, e, nil
+			}
+		}); err != nil {
+			return false
+		}
+		return valid
+	}
+	// Repeated predicates cannot substitute for a missing primary tag.
+	covered := make(map[string]bool, len(tags)+1)
+	var inspect func(tree.Expr) bool
+	inspect = func(e tree.Expr) bool {
+		switch n := tree.StripParens(e).(type) {
+		case *tree.AndExpr:
+			return inspect(n.Left) && inspect(n.Right)
+		case *tree.DBool:
+			return bool(*n)
+		case *tree.ComparisonExpr:
+			if n.Operator == tree.EQ {
+				left, right := column(n.Left), column(n.Right)
+				if left == "" {
+					left, right = right, left
+					if !constantCandidate(n.Left) {
+						return false
+					}
+				} else if !constantCandidate(n.Right) {
+					return false
+				}
+				if left == "" || right != "" || left != timestamp && !tags[left] {
+					return false
+				}
+				covered[left] = true
+				return true
+			}
+			if n.Operator == tree.In && constantCandidate(n.Right) {
+				columns := []tree.Expr{n.Left}
+				if tuple, ok := n.Left.(*tree.Tuple); ok {
+					columns = tuple.Exprs
+				}
+				for _, c := range columns {
+					if !tags[column(c)] {
+						return false
+					}
+					covered[column(c)] = true
+				}
+				return true
+			}
+		}
+		return false
+	}
+	if !inspect(sel.Where.Expr) || !covered[timestamp] || len(covered) != len(tags)+1 {
+		return unsupported()
+	}
+	return nil
 }

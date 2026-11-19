@@ -481,4 +481,7 @@ select count(*) from tsdb.ts_batch_insert_t1 where ts<'1970-01-01 00:00:00';
 
 select count(*) from tsdb.ts_batch_insert_t1 where ts>='1970-01-01 00:00:00';
 
+SET CLUSTER SETTING ts.rows_per_block.min_limit = default;
+SET CLUSTER SETTING ts.rows_per_block.max_limit = default;
+use defaultdb;
 drop database tsdb;

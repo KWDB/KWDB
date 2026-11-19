@@ -156,13 +156,13 @@ func (node *SelectClause) Format(ctx *FmtCtx) {
 			ctx.WriteByte(' ')
 			ctx.FormatNode(node.Where)
 		}
-		if node.Fill.FillType > 0 {
-			ctx.WriteByte(' ')
-			ctx.FormatNode(node.Fill)
-		}
 		if len(node.GroupBy) > 0 {
 			ctx.WriteByte(' ')
 			ctx.FormatNode(&node.GroupBy)
+		}
+		if node.Fill.FillType > 0 {
+			ctx.WriteByte(' ')
+			ctx.FormatNode(node.Fill)
 		}
 		if node.Having != nil {
 			ctx.WriteByte(' ')
@@ -1245,7 +1245,8 @@ func GetFillTypeString(typ FillType) string {
 func (f Fill) Format(ctx *FmtCtx) {
 	ctx.WriteString("FILL(")
 	ctx.WriteString(GetFillTypeString(f.FillType))
-	if f.FillRange != nil && f.FillRange.BeforeRange > 0 {
+	// LINEAR limits are positional, so preserve zero before a nonzero after limit.
+	if f.FillRange != nil && (f.FillRange.BeforeRange > 0 || f.FillType == LinearFill && f.FillRange.AfterRange > 0) {
 		ctx.WriteString(", ")
 		ctx.WriteString(strconv.FormatInt(f.FillRange.BeforeRange, 10))
 	}

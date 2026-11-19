@@ -494,10 +494,32 @@ func (c *CustomFuncs) NeededWindowCols(windows memo.WindowsExpr, p *memo.WindowP
 	return needed
 }
 
+// isUnprunableWindowFn returns true if the given window function must not be
+// pruned by the column-pruning rules. Add any future window function that
+// cannot be pruned here.
+//
+// The KWDB diff function is currently the only one: it does not preserve the
+// input row count (the first row of each partition is dropped), so a Window
+// containing diff must not be pruned solely because its output columns are
+// unreferenced by the parent (e.g. count(*)).
+//
+// TODO: diff currently follows TD's behavior, which differs from KWDB's
+// original window function implementation, so it cannot use the window function
+// column pruning optimization. If the behavior becomes consistent in the
+// future, remove this function and revert to the ordinary column pruning rules.
+func isUnprunableWindowFn(w memo.WindowsItem) bool {
+	return w.Function.Op() == opt.DiffOp
+}
+
 // CanPruneWindows is true if the list of window functions contains a column
 // which is not included in needed, meaning that it can be pruned.
 func (c *CustomFuncs) CanPruneWindows(needed opt.ColSet, windows memo.WindowsExpr) bool {
 	for _, w := range windows {
+		if isUnprunableWindowFn(w) {
+			// This window function does not preserve the input row count, so
+			// never prune it.
+			return false
+		}
 		if !needed.Contains(w.Col) {
 			return true
 		}
@@ -628,7 +650,14 @@ func DerivePruneCols(e memo.RelExpr) opt.ColSet {
 		relProps.Rule.PruneCols.DifferenceWith(win.Partition)
 		relProps.Rule.PruneCols.DifferenceWith(win.Ordering.ColSet())
 		for _, w := range win.Windows {
-			relProps.Rule.PruneCols.Add(w.Col)
+			if !isUnprunableWindowFn(w) {
+				// Ordinary window functions may advertise their output column as
+				// prunable. An unprunable window function (e.g. diff) must not: it
+				// does not preserve the input row count, and advertising it would
+				// make PruneWindowInputCols fire forever on the retained Window and
+				// never converge.
+				relProps.Rule.PruneCols.Add(w.Col)
+			}
 			relProps.Rule.PruneCols.DifferenceWith(w.ScalarProps().OuterCols)
 		}
 
@@ -728,4 +757,26 @@ func (c *CustomFuncs) NeededColMapLeft(needed opt.ColSet, set *memo.SetPrivate) 
 // needed subset of OutCols. This is useful for pruning columns in set operations.
 func (c *CustomFuncs) NeededColMapRight(needed opt.ColSet, set *memo.SetPrivate) opt.ColSet {
 	return opt.TranslateColSet(needed, set.OutCols, set.RightCols)
+}
+
+// NeededTSFillInputCols protects partition/time identities and original
+// candidate values. The TSFill node itself remains, including when none of its
+// appended values are requested: directional fills still validate timestamps.
+func (c *CustomFuncs) NeededTSFillInputCols(
+	private *memo.TSFillPrivate, needed opt.ColSet,
+) opt.ColSet {
+	result := needed.Copy()
+	for _, col := range private.OutputCols {
+		result.Remove(col)
+	}
+	for _, col := range private.SourceCols {
+		result.Add(col)
+	}
+	for _, col := range private.PartitionCols {
+		result.Add(col)
+	}
+	if private.TimeCol != 0 {
+		result.Add(private.TimeCol)
+	}
+	return result
 }

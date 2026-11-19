@@ -2284,6 +2284,67 @@ CockroachDB supports the following flags:
 		},
 	),
 
+	"to_char": makeBuiltin(
+		tree.FunctionProperties{
+			Category: categoryDateAndTime,
+		},
+		tree.Overload{
+			Types:      tree.ArgTypes{{"input", types.Timestamp}, {"format", types.String}},
+			ReturnType: tree.FixedReturnType(types.String),
+			Fn: func(ctx *tree.EvalContext, args tree.Datums) (tree.Datum, error) {
+				tsVal := args[0].(*tree.DTimestamp).Time
+				fmtStr := string(tree.MustBeDString(args[1]))
+				out, err := tree.ToCharPgFormat(tsVal, ctx.GetLocation(), fmtStr)
+				if err != nil {
+					return nil, err
+				}
+				return tree.NewDString(out), nil
+			},
+			Info: "From `input`, extracts and formats the time as identified in `format` " +
+				"Supports YYYY,MM,DD,HH24,HH12,MI,SS,MS,US,NS," +
+				"MONTH/Month/month, MON/Mon/mon, DAY/Day/day, DY/Dy/dy, DDD, AM/PM, ID,IW,WW,W,SSSSS,TZH,TZ etc.",
+			Volatility: tree.VolatilityImmutable,
+		},
+		tree.Overload{
+			Types:      tree.ArgTypes{{"input", types.Date}, {"format", types.String}},
+			ReturnType: tree.FixedReturnType(types.String),
+			Fn: func(ctx *tree.EvalContext, args tree.Datums) (tree.Datum, error) {
+				dateDatum := args[0].(*tree.DDate)
+				fromTime, err := dateDatum.ToTime()
+				if err != nil {
+					return nil, err
+				}
+				fmtStr := string(tree.MustBeDString(args[1]))
+				out, err := tree.ToCharPgFormat(fromTime, ctx.GetLocation(), fmtStr)
+				if err != nil {
+					return nil, err
+				}
+				return tree.NewDString(out), nil
+			},
+			Info: "From `input`, extracts and formats the time as identified in `format` " +
+				"Supports YYYY,MM,DD,HH24,HH12,MI,SS,MS,US,NS," +
+				"MONTH/Month/month, MON/Mon/mon, DAY/Day/day, DY/Dy/dy, DDD, AM/PM, ID,IW,WW,W,SSSSS,TZH,TZ etc.",
+			Volatility: tree.VolatilityImmutable,
+		},
+		tree.Overload{
+			Types:      tree.ArgTypes{{"input", types.TimestampTZ}, {"format", types.String}},
+			ReturnType: tree.FixedReturnType(types.String),
+			Fn: func(ctx *tree.EvalContext, args tree.Datums) (tree.Datum, error) {
+				tsTzVal := args[0].(*tree.DTimestampTZ).Time.In(ctx.GetLocation())
+				fmtStr := string(tree.MustBeDString(args[1]))
+				out, err := tree.ToCharPgFormat(tsTzVal, ctx.GetLocation(), fmtStr)
+				if err != nil {
+					return nil, err
+				}
+				return tree.NewDString(out), nil
+			},
+			Info: "From `input`, extracts and formats the time as identified in `format` " +
+				"Supports YYYY,MM,DD,HH24,HH12,MI,SS,MS,US,NS," +
+				"MONTH/Month/month, MON/Mon/mon, DAY/Day/day, DY/Dy/dy, DDD, AM/PM, ID,IW,WW,W,SSSSS,TZH,TZ etc.",
+			Volatility: tree.VolatilityImmutable,
+		},
+	),
+
 	"experimental_strptime": makeBuiltin(
 		tree.FunctionProperties{
 			Category: categoryDateAndTime,

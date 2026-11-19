@@ -234,6 +234,9 @@ func (b *Builder) buildInsert(ins *tree.Insert, inScope *scope) (outScope *scope
 		// INSERT NO SCHEMA is a special syntax.
 		// When data is inserted using this syntax,
 		// columns that do not exist are automatically added
+		if err := retargetNoSchemaTimestampCol(tab, ins); err != nil {
+			panic(err)
+		}
 		ins.Columns = ins.NoSchemaColumns.GetNameList()
 		added, err := b.maybeAddNonExistsColumn(tab, ins, alias)
 		if err != nil {
@@ -1651,6 +1654,62 @@ func analysisTmplTableTag(b *Builder, table cat.Table, ct *tree.CreateTable) {
 			}
 		}
 	}
+}
+
+// retargetNoSchemaTimestampCol points the timestamp column of a no-schema insert
+// at the target time-series table's own timestamp column. No-schema writers name
+// it k_timestamp (sqlbase.TimestampCol), but a table keeps the name given at
+// creation; without the retarget the value would go into a newly added
+// k_timestamp column and the real timestamp column, being NOT NULL, would reject
+// the row.
+func retargetNoSchemaTimestampCol(tab cat.Table, ins *tree.Insert) error {
+	// eg: a relational table has no timestamp column
+	//     insert without schema into t(a int8 column) values(1)
+	if !tree.IsTSTableType(tab.GetTableType()) || tab.ColumnCount() == 0 {
+		return nil
+	}
+	// The first column of a time-series table is its timestamp column.
+	tsCol := tab.Column(0)
+	tsColName := tsCol.ColName()
+	// eg: create table t(k_timestamp timestamptz(9) not null, e1 int8) tags(device varchar(25) not null) primary tags(device)
+	//     insert without schema into t(primary_tag varchar tag,k_timestamp timestamptz(9) column,...) values(...)
+	if tsColName == sqlbase.TimestampCol {
+		return nil
+	}
+	// The row's timestamp arrives in the statement's k_timestamp column, which
+	// no-schema writers declare as a Timestamp/TimestampTZ column. A data column
+	// may carry the same name and is told apart by its declared type.
+	tsIdx, taken := -1, false
+	for i := range ins.NoSchemaColumns {
+		col := &ins.NoSchemaColumns[i]
+		if col.Name == tsColName {
+			taken = true
+			continue
+		}
+		// Only a data column can carry the row's timestamp; a k_timestamp tag is a
+		// tag column of the target table and keeps its name.
+		if tsIdx < 0 && col.Name == sqlbase.TimestampCol && !col.IsTag && col.Type != nil {
+			if col.Type.Family() == types.TimestampFamily || col.Type.Family() == types.TimestampTZFamily {
+				tsIdx = i
+			}
+		}
+	}
+	// the statement already names the timestamp column, there is no k_timestamp column to retarget
+	if tsIdx < 0 {
+		return nil
+	}
+	// The statement cannot carry the row's timestamp and a column named like the
+	// timestamp column of the table at the same time.
+	if taken {
+		// eg: create table t_metrics(k_ts timestamptz(9) not null, col_int2_1 int2) tags(ptag_varchar_1 varchar(32) not null) primary tags(ptag_varchar_1)
+		//     t_metrics,ptag_varchar_1=device_1 k_ts=168789800000000000,col_int2_1=42 168789800000000000
+		//     -> the field k_ts collides with the timestamp column k_ts
+		return pgerror.Newf(pgcode.DuplicateColumn,
+			"column %q of the no-schema insert conflicts with the timestamp column of table %q",
+			tsColName, tab.Name())
+	}
+	ins.NoSchemaColumns[tsIdx].Name = tsColName
+	return nil
 }
 
 // maybeAddNonExistsColumn can automatically add columns that do not exist.

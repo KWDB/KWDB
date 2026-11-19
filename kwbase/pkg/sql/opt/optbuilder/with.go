@@ -56,7 +56,11 @@ func (b *Builder) buildCTE(
 		// check fill clause
 		if sel, ok := cte.Stmt.(*tree.Select); ok {
 			if selClause, ok := sel.Select.(*tree.SelectClause); ok && selClause.Fill.FillType > 0 {
-				panic(pgerror.New(pgcode.Syntax, "FILL clause is not supported in WITH...AS..."))
+				code := pgcode.Syntax
+				if len(selClause.GroupBy) > 0 {
+					code = pgcode.FeatureNotSupported
+				}
+				panic(pgerror.New(code, "FILL clause is not supported in WITH...AS..."))
 			}
 		}
 		cteScope := b.buildStmt(cte.Stmt, nil /* desiredTypes */, inScope)

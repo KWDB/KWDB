@@ -515,6 +515,8 @@ func (b *Builder) buildProcedureLoop(cv *tree.ProcLoop, inScope *scope) memo.Pro
 func (b *Builder) buildProcStmt(
 	stmt tree.Statement, desiredTypes []*types.T, inScope *scope,
 ) memo.ProcCommand {
+	restoreFillRoot := b.pushProcedureFillRoot(stmt)
+	defer restoreFillRoot()
 	stmtComm := &memo.StmtCommand{}
 	outScope := b.buildStmtAtRoot(stmt, desiredTypes, inScope)
 	stmtComm.Name = stmt.String()
@@ -550,6 +552,8 @@ func (b *Builder) buildProcedureTransaction(stmt tree.Statement) memo.ProcComman
 func (b *Builder) buildIntoCommand(
 	selInto tree.Statement, targets tree.SelectIntoTargets, inScope *scope,
 ) memo.ProcCommand {
+	restoreFillRoot := b.pushProcedureFillRoot(selInto)
+	defer restoreFillRoot()
 	intoComm := &memo.IntoCommand{}
 	// ids represents variables' idx which will be assigned by INTO
 	var intoHelper []tree.IntoHelper

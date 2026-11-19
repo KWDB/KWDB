@@ -2548,3 +2548,9 @@ var CsvOptionCharset = map[string]struct{}{
 	"GB18030": {},
 	"BIG5":    {},
 }
+
+// CsvOptionTimeZone is used for IMPORT
+var CsvOptionTimeZone = map[string]struct{}{
+	"UTC": {},
+	"CST": {},
+}

@@ -6506,3 +6506,265 @@ func tryConvertOverloadedExprs(
 	}
 	return resExprs, resOps
 }
+
+// tryConvertOverloadComOp attempts to type a comparison expression whose
+// operands cannot be compared directly (no matching overload was found) by
+// implicitly converting the operands to a common comparable type. It returns
+// the converted, type-checked left and right operands together with the
+// resolved comparison operator, or (nil, nil, nil) if no implicit conversion
+// applies.
+//
+// Implicit conversion is deliberately conservative:
+//   - constant operands are converted as well, so 'a' > 2 is a string
+//     comparison ('a' > '2') instead of an unsupported-comparison error;
+//   - it never applies to tuple operands, since tuple comparison relies on
+//     strict arity and element type checks.
+//
+// It is only triggered by comparison operators listed in typeConvertComOpMap
+// (see ComparisonOperator.isTypeConvertOp).
+func tryConvertOverloadComOp(
+	ctx *SemaContext, expr *ComparisonExpr,
+) (_ TypedExpr, _ TypedExpr, _ *CmpOp) {
+	foldedOp, foldedLeft, foldedRight, switched, _ := foldComparisonExpr(expr.Operator, expr.Left, expr.Right)
+	ops := CmpOps[foldedOp]
+	foldedTypLeft, leftErr := foldedLeft.TypeCheck(ctx, types.Any)
+	if leftErr != nil {
+		return nil, nil, nil
+	}
+	foldedTypRight, rightErr := foldedRight.TypeCheck(ctx, types.Any)
+	if rightErr != nil {
+		return nil, nil, nil
+	}
+	// if neither left‑hand nor right‑hand type exists in the implicit type‑conversion list,
+	// directly return nil.
+	_, leftOK := types.TypeConvertMap[foldedTypLeft.ResolvedType().Family()]
+	_, rightOK := types.TypeConvertMap[foldedTypRight.ResolvedType().Family()]
+	if !leftOK && !rightOK {
+		return nil, nil, nil
+	}
+	typExprs := []TypedExpr{foldedTypLeft, foldedTypRight}
+	convSubExprs, convFns := tryConvertOverloadedExprs(ctx, ops, typExprs)
+	if len(convSubExprs) > 0 && len(convFns) > 0 {
+		if switched {
+			return convSubExprs[1], convSubExprs[0], convFns[0].(*CmpOp)
+		}
+		return convSubExprs[0], convSubExprs[1], convFns[0].(*CmpOp)
+	}
+	return nil, nil, nil
+}
+
+// ToCharPgFormat renders time.Time with PG-style to_char format spec
+// Supports all tokens you listed: YYYY,YYY,YY,Y,MM,DD,HH24,HH12,MI,SS,MS,US,NS,
+// MONTH/Month/month, MON/Mon/mon, DAY/Day/day, DY/Dy/dy, DDD, AM/PM/am/pm,
+// ID, IW, WW, W, SSSSS/SSSS, TZH, TZ
+func ToCharPgFormat(t time.Time, tzLoc *time.Location, format string) (string, error) {
+	var sb strings.Builder
+	runes := []rune(format)
+	pos := 0
+	n := len(runes)
+
+	// order: longer token first
+	candidates := []struct {
+		tok string
+		fn  func() string
+	}{
+		{"MONTH", func() string { return padRight(strings.ToUpper(t.Month().String()), 9) }},
+		{"Month", func() string { return padRight(t.Month().String(), 9) }},
+		{"month", func() string { return padRight(strings.ToLower(t.Month().String()), 9) }},
+		{"DAY", func() string { return padRight(strings.ToUpper(t.Weekday().String()), 9) }},
+		{"Day", func() string { return padRight(t.Weekday().String(), 9) }},
+		{"day", func() string { return padRight(strings.ToLower(t.Weekday().String()), 9) }},
+		{"HH24", func() string { return fmt.Sprintf("%02d", t.Hour()) }},
+		{"hh24", func() string { return fmt.Sprintf("%02d", t.Hour()) }},
+		{"HH12", func() string {
+			h := t.Hour() % 12
+			if h == 0 {
+				h = 12
+			}
+			return fmt.Sprintf("%02d", h)
+		}},
+		{"hh12", func() string {
+			h := t.Hour() % 12
+			if h == 0 {
+				h = 12
+			}
+			return fmt.Sprintf("%02d", h)
+		}},
+		{"SSSSS", func() string { return fmt.Sprintf("%d", secondsSinceMidnight(t)) }},
+		{"SSSS", func() string { return fmt.Sprintf("%d", secondsSinceMidnight(t)) }},
+		{"YYYY", func() string { return formatYearToken(t.Year(), 4) }},
+		{"yyyy", func() string { return formatYearToken(t.Year(), 4) }},
+		{"YYY", func() string { return formatYearToken(t.Year(), 3) }},
+		{"yyy", func() string { return formatYearToken(t.Year(), 3) }},
+		{"YY", func() string { return formatYearToken(t.Year(), 2) }},
+		{"yy", func() string { return formatYearToken(t.Year(), 2) }},
+		{"MM", func() string { return fmt.Sprintf("%02d", t.Month()) }},
+		{"mm", func() string { return fmt.Sprintf("%02d", t.Month()) }},
+		{"DDD", func() string { return fmt.Sprintf("%03d", t.YearDay()) }},
+		{"ddd", func() string { return fmt.Sprintf("%03d", t.YearDay()) }},
+		{"DD", func() string { return fmt.Sprintf("%02d", t.Day()) }},
+		{"dd", func() string { return fmt.Sprintf("%02d", t.Day()) }},
+		{"MI", func() string { return fmt.Sprintf("%02d", t.Minute()) }},
+		{"mi", func() string { return fmt.Sprintf("%02d", t.Minute()) }},
+		{"SS", func() string { return fmt.Sprintf("%02d", t.Second()) }},
+		{"ss", func() string { return fmt.Sprintf("%02d", t.Second()) }},
+		{"MS", func() string { return fmt.Sprintf("%03d", t.Nanosecond()/1e6) }},
+		{"ms", func() string { return fmt.Sprintf("%03d", t.Nanosecond()/1e6) }},
+		{"US", func() string { return fmt.Sprintf("%06d", t.Nanosecond()/1e3) }},
+		{"us", func() string { return fmt.Sprintf("%06d", t.Nanosecond()/1e3) }},
+		{"NS", func() string { return fmt.Sprintf("%09d", t.Nanosecond()) }},
+		{"ns", func() string { return fmt.Sprintf("%09d", t.Nanosecond()) }},
+		{"MON", func() string { return strings.ToUpper(t.Month().String()[:3]) }},
+		{"Mon", func() string { return t.Month().String()[:3] }},
+		{"mon", func() string { return strings.ToLower(t.Month().String()[:3]) }},
+		{"DY", func() string { return strings.ToUpper(t.Weekday().String()[:3]) }},
+		{"Dy", func() string { return t.Weekday().String()[:3] }},
+		{"dy", func() string { return strings.ToLower(t.Weekday().String()[:3]) }},
+		{"IW", func() string { _, wk := t.ISOWeek(); return fmt.Sprintf("%02d", wk) }},
+		{"ID", func() string {
+			wd := t.Weekday()
+			pgID := int(wd)
+			if pgID == 0 {
+				pgID = 7
+			}
+			return fmt.Sprintf("%d", pgID)
+		}},
+		{"id", func() string {
+			wd := t.Weekday()
+			pgID := int(wd)
+			if pgID == 0 {
+				pgID = 7
+			}
+			return fmt.Sprintf("%d", pgID)
+		}},
+		{"WW", func() string { return fmt.Sprintf("%02d", weekOfYearNatural(t)) }},
+		{"W", func() string { return fmt.Sprintf("%d", weekOfMonth(t)) }},
+		{"AM", func() string {
+			if t.Hour() < 12 {
+				return "AM"
+			}
+			return "PM"
+		}},
+		{"PM", func() string {
+			if t.Hour() < 12 {
+				return "AM"
+			}
+			return "PM"
+		}},
+		{"am", func() string {
+			if t.Hour() < 12 {
+				return "am"
+			}
+			return "pm"
+		}},
+		{"pm", func() string {
+			if t.Hour() < 12 {
+				return "am"
+			}
+			return "pm"
+		}},
+		{"TZH", func() string {
+			_, zoneOffsetSec := t.In(tzLoc).Zone()
+			return tzhFromLocation(zoneOffsetSec)
+		}},
+		{"TZ", func() string {
+			name, zoneOffsetSec := t.In(tzLoc).Zone()
+			if strings.HasPrefix(name, "fixed offset:") {
+				return tzhFromLocation(zoneOffsetSec)
+			}
+			return strings.ToUpper(name)
+		}},
+		{"tz", func() string {
+			name, zoneOffsetSec := t.In(tzLoc).Zone()
+			if strings.HasPrefix(name, "fixed offset:") {
+				return tzhFromLocation(zoneOffsetSec)
+			}
+			return strings.ToLower(name)
+		}},
+		{"Y", func() string { return formatYearToken(t.Year(), 1) }},
+		{"y", func() string { return formatYearToken(t.Year(), 1) }},
+	}
+
+	for pos < n {
+		// try match long tokens first (longest match rule, important: MONTH before MON, HH24 before HH)
+		matched := false
+
+		for _, cand := range candidates {
+			tokRune := []rune(cand.tok)
+			tokLen := len(tokRune)
+			// try to use candidate token as-is to match the format input.
+			if pos+tokLen <= n && string(runes[pos:pos+tokLen]) == cand.tok {
+				sb.WriteString(cand.fn())
+				pos += tokLen
+				matched = true
+				break
+			}
+		}
+		if matched {
+			continue
+		}
+		// plain char, output as-is
+		sb.WriteRune(runes[pos])
+		pos++
+	}
+	return sb.String(), nil
+}
+
+func padRight(s string, width int) string {
+	if len(s) >= width {
+		return s[:width]
+	}
+	return s + strings.Repeat(" ", width-len(s))
+}
+
+func secondsSinceMidnight(t time.Time) int {
+	mid := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+	return int(t.Sub(mid).Seconds())
+}
+
+// weekOfYearNatural: PG WW: week 1 starts on Jan 1, every 7 days a week
+func weekOfYearNatural(t time.Time) int {
+	day := t.YearDay()
+	return (day-1)/7 + 1
+}
+
+// weekOfMonth: PG W: week of month, week 1 starts on first day of month
+func weekOfMonth(t time.Time) int {
+	day := t.Day()
+	return (day-1)/7 + 1
+}
+
+// tzhFromLocation returns PG TZH format: +HH / -HH
+func tzhFromLocation(offsetSec int) string {
+	offHour := offsetSec / 3600
+	if offHour >= 0 {
+		return fmt.Sprintf("+%02d", offHour)
+	}
+	return fmt.Sprintf("-%02d", -offHour)
+}
+
+// formatYearToken formats year token for YYYY / YYY / YY / Y, with sign when year < 0
+func formatYearToken(year int, width int) string {
+	absY := year
+	if absY < 0 {
+		absY = -absY
+	}
+	var num int
+	switch width {
+	case 1:
+		num = absY % 10
+	case 2:
+		num = absY % 100
+	case 3:
+		num = absY % 1000
+	case 4:
+		num = absY
+	default:
+		num = absY
+	}
+	val := fmt.Sprintf("%0*d", width, num)
+	if year < 0 {
+		return "-" + val
+	}
+	return val
+}

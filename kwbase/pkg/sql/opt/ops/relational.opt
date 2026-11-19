@@ -1112,3 +1112,25 @@ define TSInsertSelect {
     Input RelExpr
     _ TSInsertSelectPrivate
 }
+
+# TSFill preserves the input multiset and appends filled result columns.
+# Filters, limits and aggregations cannot cross this boundary.
+[Relational]
+define TSFill {
+    Input RelExpr
+    _ TSFillPrivate
+}
+
+[Private]
+define TSFillPrivate {
+    PartitionCols ColList
+    TimeCol ColumnID
+    SourceCols ColList
+    OutputCols ColList
+    Method int
+    BeforeRangeMillis int
+    AfterRangeMillis int
+    Aggregate bool
+    Constant TypedExpr
+    UntypedInteger bool
+}

@@ -142,6 +142,9 @@ type scope struct {
 
 	// Gapfill function involved in this scope
 	hasGapfill bool
+	// resultFill selects the post-filter or post-aggregation FILL path.
+	// Legacy storage FILL leaves this false.
+	resultFill bool
 
 	// interpolateWithLast is used to limit features not supported by last.
 	// for specific restrictions, see the annotations to the struct definition.
