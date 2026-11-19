@@ -63,10 +63,12 @@ import (
 	"strings"
 	"time"
 
+	"gitee.com/kwbasedb/kwbase/pkg/security"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/opt"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/pgwire/pgcode"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/pgwire/pgerror"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/sem/tree"
+	"gitee.com/kwbasedb/kwbase/pkg/sql/sessiondata"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/sqlbase"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/types"
 	"gitee.com/kwbasedb/kwbase/pkg/util/log"
@@ -665,11 +667,17 @@ func (r *Refresher) updateTableStatistics(
 		return dbErr
 	}
 
+	// Make sure to use the statistics scan operator.
+	distSQLMode := sessiondata.DistSQLAuto
 	// Query to get the total row count of the table.
-	rows, err := r.ex.QueryRow(
+	rows, err := r.ex.QueryRowEx(
 		ctx,
 		"select-rowCount",
 		nil, /* txn */
+		sqlbase.InternalExecutorSessionDataOverride{
+			User:        security.RootUser,
+			DistSQLMode: &distSQLMode,
+		},
 		fmt.Sprintf(
 			`select count(1) from %s.%s`,
 			dbDesc.Name,
