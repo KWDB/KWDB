@@ -1,5 +1,11 @@
 #!/bin/bash
-source $(git rev-parse --show-toplevel)/.agents/skills/tsbs-benchmark/scripts/utils.sh
+# Pattern 3 (A/B comparison) runs this script from a session harness against
+# old commits, so the utils.sh location must be explicit and overridable: the
+# generated workload wrapper embeds this same path, guaranteeing it never picks
+# up the checked-out commit's .agents copy. Default is the current repo's skill
+# copy; harness mode exports TSBS_UTILS_SH=<session>/harness/utils.sh.
+TSBS_UTILS_SH="${TSBS_UTILS_SH:-$(git rev-parse --show-toplevel)/.agents/skills/tsbs-benchmark/scripts/utils.sh}"
+source "${TSBS_UTILS_SH}"
 
 scale=${1:?}
 shift
@@ -24,6 +30,31 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 
+# Worker selection mirrors the pipeline's QUERY_WORKERS csv env. A profiling
+# session traces ONE worker at a time: QUERY_WORKERS=1 profiles worker 1,
+# QUERY_WORKER=4 profiles worker 4, default stays 8.
+if [ -n "${QUERY_WORKERS:-}" ]; then
+    worker_list="${QUERY_WORKERS// /}"
+    query_worker="${worker_list%%,*}"
+    if [[ "${worker_list}" == *,* ]]; then
+        echo "[tsbs] QUERY_WORKERS=${QUERY_WORKERS} contains multiple workers; this session profiles the first (${query_worker})"
+    fi
+elif [ -n "${QUERY_WORKER:-}" ]; then
+    query_worker="${QUERY_WORKER}"
+else
+    query_worker=8
+fi
+
+# QUERY_FIXED_TIME_RANGE=true routes query files through tsbs_fix_query_window
+# into tsbs-benchmark-data/fixed_window/query_data. When false, clean up any
+# stale fixed-window data (mirrors the perf pipeline) and keep using the
+# regular random-window cache untouched.
+if [ "${QUERY_FIXED_TIME_RANGE:-true}" = "true" ]; then
+    ensure_fix_query_window_binary >/dev/null
+else
+    cleanup_fixed_window_data
+fi
+
 # --- Generate data and collect paths ---
 
 if $do_load; then
@@ -41,7 +72,6 @@ done
 
 mkdir -p "$OUTPUT_DIR"
 WORKLOAD_SCRIPT="${OUTPUT_DIR}/tsbs_workload.sh"
-REPO_ROOT=$(git rev-parse --show-toplevel)
 
 cat > "$WORKLOAD_SCRIPT" << 'HEADER'
 #!/bin/bash
@@ -49,7 +79,7 @@ cat > "$WORKLOAD_SCRIPT" << 'HEADER'
 HEADER
 
 echo "# Scale: ${scale}" >> "$WORKLOAD_SCRIPT"
-echo "source ${REPO_ROOT}/.agents/skills/tsbs-benchmark/scripts/utils.sh" >> "$WORKLOAD_SCRIPT"
+echo "source ${TSBS_UTILS_SH}" >> "$WORKLOAD_SCRIPT"
 echo "" >> "$WORKLOAD_SCRIPT"
 
 if $do_load; then
@@ -65,7 +95,7 @@ if [[ ${#query_types[@]} -gt 0 ]]; then
     echo "function do_query() {" >> "$WORKLOAD_SCRIPT"
     for qt in "${query_types[@]}"; do
         query_data=$(generate_query_data $scale $qt)
-        echo "    run_query ${scale} ${qt} \"${query_data}\" ${QUERY_WORKER:-8}" >> "$WORKLOAD_SCRIPT"
+        echo "    run_query ${scale} ${qt} \"${query_data}\" ${query_worker}" >> "$WORKLOAD_SCRIPT"
     done
     echo "}" >> "$WORKLOAD_SCRIPT"
 fi
