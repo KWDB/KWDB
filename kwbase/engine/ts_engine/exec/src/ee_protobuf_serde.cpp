@@ -152,7 +152,7 @@ bool ProtobufChunkSerrialde::Deserialize(DataChunkPtr& chunk,
   k_uint32 real_data_size = decode_fixed64(cur);
   cur += 8;
   chunk = std::make_unique<DataChunk>(col_info, num, capacity);
-  if (chunk == nullptr) {
+  if (nullptr == chunk.get()) {
     LOG_ERROR("Deserialize make unique data chunk failed");
     EEPgErrorInfo::SetPgErrorInfo(ERRCODE_OUT_OF_MEMORY, "Insufficient memory");
     return false;
