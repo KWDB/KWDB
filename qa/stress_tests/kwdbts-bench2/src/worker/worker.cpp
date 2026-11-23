@@ -117,11 +117,11 @@ void WorkerRoutine::Run() {
         data_ts += params_.BATCH_NUM * params_.time_inc;
       }
     }
-    double time = (ts_now - t_show) / 1e9;
-    if (time > params_.SHOW_INTERVAL) {
+    double time_cur = (ts_now - t_show) / 1e9;
+    if (time_cur > params_.SHOW_INTERVAL) {
       fprintf(stdout, "*[%s]:%s rows=%.1fw, IOPS=%.1fw/s %s **\n",
               thread_name.c_str(), get_time_string(ts_now).c_str(), show_count / 10000.0,
-              show_count / time / 10000,
+              show_count / time_cur / 10000,
               GetExtraInfo().c_str());
 
       t_show = GetTimeNow();
