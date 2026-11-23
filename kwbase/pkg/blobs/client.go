@@ -174,7 +174,25 @@ func (c *remoteClient) Seek(
 	if err != nil {
 		return nil, err
 	}
-	return newGetStreamReader(stream), errors.Wrap(err, "fetching file")
+	// Verify the Seek call succeeded on the server side by reading the first
+	// chunk. If the server's Seek handler failed (e.g., permission denied,
+	// file not found), the error is only available when Recv() is called
+	// on the client stream. This ensures we return errors synchronously
+	// rather than deferring them to the first Read() call.
+	firstChunk, err := stream.Recv()
+	if err != nil && err != io.EOF {
+		return nil, errors.Wrap(err, "seeking file on remote node")
+	}
+	reader := newGetStreamReader(stream)
+	// If the first chunk contains data, inject it into the reader so it's
+	// not lost when the caller starts reading.
+	if firstChunk != nil && len(firstChunk.Payload) > 0 {
+		if bs, ok := reader.(*blobStreamReader); ok {
+			bs.lastPayload = firstChunk.Payload
+			bs.lastOffset = 0
+		}
+	}
+	return reader, nil
 }
 
 var _ BlobClient = &localClient{}
