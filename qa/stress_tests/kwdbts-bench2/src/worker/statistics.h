@@ -202,13 +202,13 @@ struct AvgStat {
     }
   }
 
-  void print(std::string s) {
-    printf("%s: %lf / %ld = %lf\n",
+  void print(const std::string& s) {
+    printf("%s: %lf / %lu = %lf\n",
            s.c_str(), sum(), size(), avg());
   }
 
   void print() {
-    printf("%s: %lf / %ld = %lf\n",
+    printf("%s: %lf / %lu = %lf\n",
            str.c_str(), sum(), size(), avg());
   }
 };
