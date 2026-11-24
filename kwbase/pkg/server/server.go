@@ -2066,10 +2066,7 @@ func (s *Server) Start(ctx context.Context) error {
 							tsRaftLogEngine.NotifySyncPeriodChange()
 						}
 					} else {
-						if curPeriod := relational.GetSyncPeriod(); curPeriod != newPeriod {
-							relational.SetSyncPeriod(newPeriod)
-							relational.NotifySyncPeriodChange()
-						}
+						relational.SetSyncPeriod(newPeriod)
 					}
 				})
 			}
