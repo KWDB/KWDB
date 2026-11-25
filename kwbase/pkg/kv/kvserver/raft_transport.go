@@ -583,7 +583,13 @@ func (t *RaftTransport) SendAsync(req *RaftMessageRequest, class rpc.ConnectionC
 		panic("snapshots must be sent using SendSnapshot")
 	}
 
-	if !t.dialer.GetCircuitBreaker(toNodeID, class).Ready() {
+	// Anonymous / unset destinations (nodeID 0) have no shared circuit breaker
+	// after dialback; do not call Ready() on a nil breaker. Drop the message —
+	// there is no resolvable peer to dial.
+	if toNodeID == 0 {
+		return false
+	}
+	if br := t.dialer.GetCircuitBreaker(toNodeID, class); br != nil && !br.Ready() {
 		return false
 	}
 

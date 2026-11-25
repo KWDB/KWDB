@@ -73,6 +73,10 @@ type HeartbeatService struct {
 	// currently used by the multiTestContext which does not suitably
 	// populate separate node IDs for each heartbeat service.
 	testingAllowNamedRPCToAnonymousServer bool
+
+	// onHandlePing is an optional hook invoked after the standard Ping checks
+	// succeed and before the response is returned. Used for dialback verification.
+	onHandlePing func(context.Context, *PingRequest, *PingResponse) error
 }
 
 func checkClusterName(clusterName string, peerName string) error {
@@ -170,11 +174,18 @@ func (hs *HeartbeatService) Ping(ctx context.Context, args *PingRequest) (*PingR
 	// The server offset should be the opposite of the client offset.
 	serverOffset.Offset = -serverOffset.Offset
 	hs.remoteClockMonitor.UpdateOffset(ctx, args.Addr, serverOffset, 0 /* roundTripLatency */)
-	return &PingResponse{
+	response := &PingResponse{
 		Pong:                           args.Ping,
 		ServerTime:                     hs.clock.PhysicalNow(),
 		ServerVersion:                  hs.settings.Version.BinaryVersion(),
 		ClusterName:                    hs.clusterName,
 		DisableClusterNameVerification: hs.disableClusterNameVerification,
-	}, nil
+	}
+	if fn := hs.onHandlePing; fn != nil {
+		if err := fn(ctx, args, response); err != nil {
+			log.Infof(ctx, "failing ping request from n%d@%s: %v", args.OriginNodeID, args.Addr, err)
+			return nil, err
+		}
+	}
+	return response, nil
 }

@@ -162,6 +162,14 @@ var (
 	// will send to a follower without hearing a response.
 	defaultRaftMaxInflightMsgs = envutil.EnvOrDefaultInt(
 		"KWBASE_RAFT_MAX_INFLIGHT_MSGS", 64)
+
+	// defaultRaftEnableCheckQuorum enables etcd/raft CheckQuorum by default so a
+	// leader that cannot hear from a quorum within an election timeout steps
+	// down. This is required for correct failover under asymmetric partitions
+	// (e.g. loopback multi-IP isolation without SOURCE_IP). Override with
+	// KWBASE_RAFT_ENABLE_CHECKQUORUM=false.
+	defaultRaftEnableCheckQuorum = envutil.EnvOrDefaultBool(
+		"KWBASE_RAFT_ENABLE_CHECKQUORUM", true)
 )
 
 type lazyHTTPClient struct {
@@ -624,6 +632,13 @@ type RaftConfig struct {
 	//
 	// -1 to disable.
 	RaftDelaySplitToSuppressSnapshotTicks int
+
+	// EnableCheckQuorum turns on etcd/raft CheckQuorum: a leader that has not
+	// heard from a quorum within an election timeout steps down to follower.
+	// Defaults to true (see KWBASE_RAFT_ENABLE_CHECKQUORUM). Zero value is
+	// treated as unset in SetDefaults; to force off, set false after
+	// SetDefaults or set KWBASE_RAFT_ENABLE_CHECKQUORUM=false.
+	EnableCheckQuorum bool
 }
 
 // SetDefaults initializes unset fields.
@@ -673,6 +688,13 @@ func (cfg *RaftConfig) SetDefaults() {
 		//
 		// The resulting delay configured here is about 50s.
 		cfg.RaftDelaySplitToSuppressSnapshotTicks = 3*cfg.RaftElectionTimeoutTicks + 200
+	}
+
+	// Bool zero value is false; apply the production default (true unless the
+	// env var disables it). Callers that need CheckQuorum off after defaults
+	// must set EnableCheckQuorum=false explicitly.
+	if !cfg.EnableCheckQuorum {
+		cfg.EnableCheckQuorum = defaultRaftEnableCheckQuorum
 	}
 }
 

@@ -478,6 +478,11 @@ func NewServer(cfg Config, stopper *stop.Stopper) (*Server, error) {
 		s.rpcContext = rpc.NewContext(s.cfg.AmbientCtx, s.cfg.Config, s.clock, s.stopper,
 			cfg.Settings)
 	}
+	// KV nodes request dialback so one-way partitions become two-way partitions.
+	s.rpcContext.NeedsDialback = true
+	s.rpcContext.OnIncomingPing = func(ctx context.Context, req *rpc.PingRequest, _ *rpc.PingResponse) error {
+		return rpc.VerifyDialback(ctx, s.rpcContext, req)
+	}
 	s.rpcContext.HeartbeatCB = func() {
 		if err := s.rpcContext.RemoteClocks.VerifyClockOffset(ctx); err != nil {
 			log.Fatal(ctx, err)
