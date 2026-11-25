@@ -117,11 +117,21 @@ TEST_F(IOCacheHandlerTest, SmallFileRotationAndLruEviction) {
   EXPECT_GT(small_handler.current_file_id_, 0U);
   EXPECT_GT(small_handler.io_info_.size(), 1U);
 
+  // CACHE_READ does not create files, so create every cache file first.
+  for (k_uint32 i = 0; i <= MAX_OPEN_FILE_NUM; ++i) {
+    ASSERT_EQ(small_handler.Open(i, cache_type::CACHE_WRITE), KStatus::SUCCESS);
+  }
+
   for (k_uint32 i = 0; i <= MAX_OPEN_FILE_NUM; ++i) {
     EXPECT_EQ(small_handler.Open(i, cache_type::CACHE_READ), KStatus::SUCCESS);
   }
   EXPECT_LE(small_handler.lru_map_.size(), MAX_OPEN_FILE_NUM);
   EXPECT_EQ(small_handler.io_info_[0].fd_, -1);
+
+  // Opening a cache file that was never created must fail instead of leaving
+  // an invalid fd behind.
+  EXPECT_EQ(small_handler.Open(MAX_OPEN_FILE_NUM + 1, cache_type::CACHE_READ),
+            KStatus::FAIL);
 }
 
 TEST_F(IOCacheHandlerTest, OpenReuseAndResetInternalState) {
