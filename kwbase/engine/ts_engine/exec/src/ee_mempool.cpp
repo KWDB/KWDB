@@ -11,6 +11,9 @@
 
 #include "ee_mempool.h"
 
+#include <cerrno>
+#include <cstring>
+
 #include "ee_global.h"
 #include "lg_api.h"
 
@@ -39,8 +42,26 @@ EE_PoolInfoDataPtr EE_MemPoolInit(k_uint32 numOfBlock, k_uint32 blockSize) {
   pstPoolMsg->data_ = nullptr;
   k_uint64 iSumSize = (k_uint64)blockSize * (k_uint64)numOfBlock;
 #ifdef MAP_HUGETLB
-  pstPoolMsg->data_ = reinterpret_cast<char *>(mmap(NULL, iSumSize, PROT_READ | PROT_WRITE,
-                                             MAP_ANONYMOUS | MAP_PRIVATE | MAP_HUGETLB | MAP_POPULATE, -1, 0));
+  void *mapped = mmap(NULL, iSumSize, PROT_READ | PROT_WRITE,
+                      MAP_ANONYMOUS | MAP_PRIVATE | MAP_HUGETLB | MAP_POPULATE,
+                      -1, 0);
+  if (mapped == MAP_FAILED) {
+    // Huge pages may not be reserved on this host; fall back to a regular
+    // anonymous mapping so the pool stays usable. Both paths are released
+    // with munmap in EE_MemPoolCleanUp.
+    int err = errno;
+    LOG_WARN("failed to mmap huge pages, size: %llu, error: %s, fallback to normal pages\n",
+             static_cast<unsigned long long>(iSumSize), strerror(err));
+    mapped = mmap(NULL, iSumSize, PROT_READ | PROT_WRITE,
+                  MAP_ANONYMOUS | MAP_PRIVATE | MAP_POPULATE, -1, 0);
+    if (mapped == MAP_FAILED) {
+      err = errno;
+      LOG_ERROR("failed to mmap memory, size: %llu, error: %s\n",
+                static_cast<unsigned long long>(iSumSize), strerror(err));
+      mapped = nullptr;
+    }
+  }
+  pstPoolMsg->data_ = static_cast<char *>(mapped);
 #else
   pstPoolMsg->data_ = KNEW char[iSumSize];
 #endif
