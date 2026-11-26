@@ -9,9 +9,10 @@
 // MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 // See the Mulan PSL v2 for more details.
 
-#ifndef COMMON_SRC_H_LG_WRITER_FILE_H_
-#define COMMON_SRC_H_LG_WRITER_FILE_H_
+#ifndef KWBASE_ENGINE_COMMON_SRC_H_LG_WRITER_FILE_H_
+#define KWBASE_ENGINE_COMMON_SRC_H_LG_WRITER_FILE_H_
 
+#include <cstdio>
 #include "cm_kwdb_context.h"
 #include "lg_writer.h"
 #include "lg_config.h"
@@ -33,7 +34,7 @@ class LogWriterFile : public LogWriter {
   char *GetLogFileName();
   LogWriterFile() = default;
   ~LogWriterFile() override = default;
-  explicit LogWriterFile(LogConf *cfg) : LogWriter(cfg) {}
+  explicit LogWriterFile(LogConf *cfg) : LogWriter(cfg), filename_with_path_(), log_dir_() {}
 
  protected:
   FILE *p_file_ = nullptr;
@@ -96,4 +97,4 @@ class LogWriterFile : public LogWriter {
 
 }  // namespace kwdbts
 
-#endif  // COMMON_SRC_H_LG_WRITER_FILE_H_
+#endif  // KWBASE_ENGINE_COMMON_SRC_H_LG_WRITER_FILE_H_

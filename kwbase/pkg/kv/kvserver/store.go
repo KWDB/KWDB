@@ -224,7 +224,7 @@ func TestStoreConfig(clock *hlc.Clock) StoreConfig {
 func newRaftConfig(
 	strg raft.Storage, id uint64, appliedIndex uint64, storeCfg StoreConfig, logger raft.Logger,
 ) *raft.Config {
-	return &raft.Config{
+	raftCfg := &raft.Config{
 		ID:                        id,
 		Applied:                   appliedIndex,
 		ElectionTick:              storeCfg.RaftElectionTimeoutTicks,
@@ -238,6 +238,11 @@ func newRaftConfig(
 
 		PreVote: true,
 	}
+	// CheckQuorum: leader steps down if it has not heard from a quorum within
+	// an election timeout. Needed for asymmetric network partitions where the
+	// isolated leader can still reach (but not be reached by) the majority.
+	raftCfg.CheckQuorum = storeCfg.EnableCheckQuorum
+	return raftCfg
 }
 
 // verifyKeys verifies keys. If checkEndKey is true, then the end key

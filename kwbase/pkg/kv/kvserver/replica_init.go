@@ -164,8 +164,6 @@ func (r *Replica) loadRaftMuLockedReplicaMuLocked(
 	// group.
 	r.mu.internalRaftGroup = nil
 
-	r.mu.inconsistent, _ = r.mu.stateLoader.LoadInconsistent(ctx, r.Engine())
-
 	var err error
 	if r.mu.state, err = r.mu.stateLoader.Load(ctx, r.Engine(), desc); err != nil {
 		return err
@@ -224,9 +222,9 @@ func (r *Replica) loadRaftMuLockedReplicaMuLocked(
 			return err
 		}
 		log.Infof(ctx, "init %v, removed %v, truncate index is %d, tsFlushedIndex is %d, RaftAppliedIndex is %d, "+
-			"lastIndex: %d, commit: %d, term: %d, vote: %d, inconsistent: %v, needSave: %v", isInit, r.mu.state.Desc.IsRemoved(),
+			"lastIndex: %d, commit: %d, term: %d, vote: %d, needSave: %v", isInit, r.mu.state.Desc.IsRemoved(),
 			r.mu.state.TruncatedState.Index, r.mu.tsFlushedIndex, r.mu.state.RaftAppliedIndex,
-			r.mu.lastIndex, hs.Commit, hs.Term, hs.Vote, r.mu.inconsistent, needSave)
+			r.mu.lastIndex, hs.Commit, hs.Term, hs.Vote, needSave)
 		if hasTsFlushedIndex && r.mu.tsFlushedIndex < r.mu.state.RaftAppliedIndex {
 			// only set RaftAppliedIndex to tsFlushedIndex when node starts.
 			r.mu.state.RaftAppliedIndex = r.mu.tsFlushedIndex

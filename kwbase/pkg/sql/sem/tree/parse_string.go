@@ -150,22 +150,58 @@ func TSParseAndRequireString(
 		}
 		return v, nil
 
-	case types.TimestampFamily, types.TimestampTZFamily:
-		precision := TimeFamilyPrecisionToRoundDuration(typ.Precision())
-		s := strings.ReplaceAll(s, "UTC", "")
-		datum, err := ParseDTimestamp(nil, s, precision)
+	case types.TimestampFamily:
+		i, err := strconv.ParseInt(s, 0, 64)
 		if err != nil {
-			return nil, NewDatatypeMismatchError(colName, s, typ.SQLString())
+			precision := TimeFamilyPrecisionToRoundDuration(typ.Precision())
+			s = strings.ReplaceAll(s, "UTC", "")
+			var datum Datum
+			datum, err = ParseDTimestamp(ctx, s, precision)
+			if err != nil {
+				return DNull, err
+			}
+			var dVal *DInt
+			dVal, err = GetTsTimestampWidth(typ, datum, dVal, s, colName, timezone)
+			if err != nil {
+				return DNull, err
+			}
+			if err = CheckTsTimestampWidth(typ, *dVal, s, colName); err != nil {
+				return DNull, err
+			}
+			return dVal, nil
 		}
-		var dVal *DInt
-		dVal, err = GetTsTimestampWidth(typ, datum, dVal, s, colName, timezone)
+		if i < TsMinTimestamp || i > TsMaxTimestamp {
+			return DNull, pgerror.Newf(pgcode.NumericValueOutOfRange,
+				"integer \"%d\" out of range for type %s (column %s)", i, typ.SQLString(), colName)
+		}
+		return NewDInt(DInt(i)), nil
+
+	case types.TimestampTZFamily:
+		i, err := strconv.ParseInt(s, 0, 64)
 		if err != nil {
-			return nil, err
+			precision := TimeFamilyPrecisionToRoundDuration(typ.Precision())
+			s = strings.ReplaceAll(s, "UTC", "")
+			var datum Datum
+			datum, err = ParseDTimestampTZ(ctx, s, precision)
+			if err != nil {
+				return DNull, err
+			}
+			var dVal *DInt
+			dVal, err = GetTsTimestampWidth(typ, datum, dVal, s, colName, timezone)
+			if err != nil {
+				return DNull, err
+			}
+			if err = CheckTsTimestampWidth(typ, *dVal, s, colName); err != nil {
+				return DNull, err
+			}
+			return dVal, nil
 		}
-		if err = CheckTsTimestampWidth(typ, *dVal, s, colName); err != nil {
-			return nil, err
+		if i < TsMinTimestamp || i > TsMaxTimestamp {
+			return DNull, pgerror.Newf(pgcode.NumericValueOutOfRange,
+				"integer \"%d\" out of range for type %s (column %s)", i, typ.SQLString(), colName)
 		}
-		return dVal, nil
+		return NewDInt(DInt(i)), nil
+
 	case types.IntFamily:
 		i, err := strconv.ParseInt(s, 0, 64)
 		if err != nil {

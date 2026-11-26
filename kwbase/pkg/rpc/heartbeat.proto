@@ -69,6 +69,26 @@ message PingRequest {
     (gogoproto.nullable) = false,
     (gogoproto.customname) = "NodeID",
     (gogoproto.customtype) = "gitee.com/kwbasedb/kwbase/pkg/roachpb.NodeID"];
+
+  // OriginNodeID is the NodeID of the node that initiated this PingRequest.
+  // Used with NeedsDialback so the recipient can dial back to the correct peer.
+  optional int32 origin_node_id = 8 [
+    (gogoproto.nullable) = false,
+    (gogoproto.customname) = "OriginNodeID",
+    (gogoproto.customtype) = "gitee.com/kwbasedb/kwbase/pkg/roachpb.NodeID"];
+
+  // NeedsDialback asks the Ping recipient to verify reverse RPC connectivity
+  // to Addr. KV node-to-node heartbeats set BLOCKING; SQL/CLI leave NONE.
+  // Pre-dialback peers omit the field (treated as NONE).
+  //
+  // NON_BLOCKING is reserved for wire compatibility with CRDB-style peers;
+  // KWDB currently treats any non-NONE value the same as BLOCKING.
+  enum DialbackType {
+    NONE = 0;
+    BLOCKING = 1;
+    NON_BLOCKING = 2;
+  }
+  optional DialbackType needs_dialback = 9 [(gogoproto.nullable) = false];
 }
 
 // A PingResponse contains the echoed ping request string.

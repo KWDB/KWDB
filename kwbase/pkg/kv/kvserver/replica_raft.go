@@ -1511,22 +1511,6 @@ func (r *Replica) handleRaftTSReadyRaftMuLocked(
 			r.store.metrics.RaftLogCommitLatency.RecordValue(elapsed.Nanoseconds())
 		}
 	}
-	if sync {
-		var storageAsync bool
-		if r.store.TsRaftLogEngine == nil {
-			storageAsync = relational.IsAsyncWrite()
-		} else {
-			storageAsync = r.store.TsRaftLogEngine.IsAsyncWrite()
-		}
-		if r.mu.inconsistent != storageAsync {
-			r.mu.inconsistent = storageAsync
-			if err = r.mu.stateLoader.SetInconsistent(ctx, r.Engine(), r.mu.inconsistent); err != nil {
-				const expl = "while set inconsistent"
-				return stats, expl, errors.Wrap(err, expl)
-			}
-			log.Infof(ctx, "set inconsistent to %v", r.mu.inconsistent)
-		}
-	}
 
 	if len(rd.Entries) > 0 {
 		// We may have just overwritten parts of the log which contain

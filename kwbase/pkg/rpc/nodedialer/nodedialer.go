@@ -26,7 +26,6 @@ package nodedialer
 
 import (
 	"context"
-	"fmt"
 	"net"
 	"time"
 	"unsafe"
@@ -97,9 +96,9 @@ func (n *Dialer) Dial(
 	breaker := n.getBreaker(nodeID, class)
 	addr, err := n.resolver(nodeID)
 	if err != nil {
-		err = errors.Wrapf(err, "failed to resolve n%d", nodeID)
-		breaker.Fail(err)
-		return nil, err
+		wrapped := errors.Wrapf(err, "failed to resolve n%d", nodeID)
+		failBreaker(breaker, wrapped)
+		return nil, wrapped
 	}
 	return n.dial(ctx, nodeID, addr, breaker, class)
 }
@@ -174,7 +173,14 @@ func (n *Dialer) dial(
 			log.Infof(ctx, "unable to connect to n%d: %s", nodeID, err)
 		}
 	}()
-	conn, err := n.rpcContext.GRPCDialNode(addr.String(), nodeID, class).Connect(ctx)
+	rpcConn := n.rpcContext.GRPCDialNode(addr.String(), nodeID, class)
+	var conn *grpc.ClientConn
+	if breaker == nil {
+		// DialNoBreaker: ignore a tripped peer breaker.
+		conn, err = rpcConn.ConnectNoBreaker(ctx)
+	} else {
+		conn, err = rpcConn.Connect(ctx)
+	}
 	if err != nil {
 		// If we were canceled during the dial, don't trip the breaker.
 		if ctxErr := ctx.Err(); ctxErr != nil {
@@ -184,17 +190,19 @@ func (n *Dialer) dial(
 		if breaker != nil {
 			breaker.Fail(err)
 		}
+		// Snap-fail subsequent half-open Connect attempts for a short window.
+		n.rpcContext.MarkPeerUnhealthy(nodeID)
 		return nil, err
 	}
 	// Check to see if the connection is in the transient failure state. This can
 	// happen if the connection already existed, but a recent heartbeat has
 	// failed and we haven't yet torn down the connection.
-	err = grpcutil.ConnectionReady(conn)
 	if err := grpcutil.ConnectionReady(conn); err != nil {
 		err = errors.Wrapf(err, "failed to check for ready connection to n%d at %v", nodeID, addr)
 		if breaker != nil {
 			breaker.Fail(err)
 		}
+		n.rpcContext.MarkPeerUnhealthy(nodeID)
 		return nil, err
 	}
 
@@ -210,6 +218,12 @@ func (n *Dialer) dial(
 	return conn, nil
 }
 
+func failBreaker(breaker *wrappedBreaker, err error) {
+	if breaker != nil {
+		breaker.Fail(err)
+	}
+}
+
 // ConnHealth returns nil if we have an open connection of the request
 // class to the given node that succeeded on its most recent heartbeat.
 // Returns circuit.ErrBreakerOpen if the breaker is tripped, otherwise
@@ -220,7 +234,8 @@ func (n *Dialer) ConnHealth(nodeID roachpb.NodeID, class rpc.ConnectionClass) er
 	}
 	// NB: Don't call Ready(). The breaker protocol would require us to follow
 	// that up with a dial, which we won't do as this is called in hot paths.
-	if n.getBreaker(nodeID, class).Tripped() {
+	// Anonymous (nodeID 0) peers have no breaker; skip the trip check.
+	if br := n.getBreaker(nodeID, class); br != nil && br.Tripped() {
 		return circuit.ErrBreakerOpen
 	}
 	addr, err := n.resolver(nodeID)
@@ -241,9 +256,10 @@ func (n *Dialer) ConnHealth(nodeID roachpb.NodeID, class rpc.ConnectionClass) er
 // this should be replaced by some other mechanism to maintain RPC connections.
 // See also: https://github.com/cockroachdb/cockroach/issues/70111
 func (n *Dialer) ConnHealthTryDial(nodeID roachpb.NodeID, class rpc.ConnectionClass) error {
-	err := n.ConnHealth(nodeID, class)
-	if err == nil || !n.getBreaker(nodeID, class).Ready() {
-		return err
+	health := n.ConnHealth(nodeID, class)
+	br := n.getBreaker(nodeID, class)
+	if health == nil || br == nil || !br.Ready() {
+		return health
 	}
 	addr, err := n.resolver(nodeID)
 	if err != nil {
@@ -254,28 +270,41 @@ func (n *Dialer) ConnHealthTryDial(nodeID roachpb.NodeID, class rpc.ConnectionCl
 
 // GetCircuitBreaker retrieves the circuit breaker for connections to the
 // given node. The breaker should not be mutated as this affects all connections
-// dialing to that node through this NodeDialer.
+// dialing to that node through this NodeDialer. Returns nil for anonymous
+// (nodeID 0) peers which do not share a Context breaker.
 func (n *Dialer) GetCircuitBreaker(
 	nodeID roachpb.NodeID, class rpc.ConnectionClass,
 ) *circuit.Breaker {
-	return n.getBreaker(nodeID, class).Breaker
+	if br := n.getBreaker(nodeID, class); br != nil {
+		return br.Breaker
+	}
+	return nil
 }
 
 func (n *Dialer) getBreaker(nodeID roachpb.NodeID, class rpc.ConnectionClass) *wrappedBreaker {
-	breakers := &n.breakers[class]
-	value, ok := breakers.Load(int64(nodeID))
-	if !ok {
-		name := fmt.Sprintf("rpc %v [n%d]", n.rpcContext.Config.Addr, nodeID)
-		breaker := &wrappedBreaker{Breaker: n.rpcContext.NewBreaker(name), EveryN: log.Every(logPerNodeFailInterval)}
-		value, _ = breakers.LoadOrStore(int64(nodeID), unsafe.Pointer(breaker))
+	// Context.GetBreaker returns nil for nodeID 0; do not wrap a nil breaker.
+	if nodeID == 0 {
+		return nil
 	}
+	breakers := &n.breakers[class]
+	if value, ok := breakers.Load(int64(nodeID)); ok {
+		return (*wrappedBreaker)(value)
+	}
+	// Share the Context breaker so heartbeat failures trip the same breaker
+	// Dial/Raft consult for fail-fast under partition.
+	created := &wrappedBreaker{
+		Breaker: n.rpcContext.GetBreaker(nodeID, class),
+		EveryN:  log.Every(logPerNodeFailInterval),
+	}
+	value, _ := breakers.LoadOrStore(int64(nodeID), unsafe.Pointer(created))
 	return (*wrappedBreaker)(value)
 }
 
 type dialerAdapter Dialer
 
 func (da *dialerAdapter) Ready(nodeID roachpb.NodeID) bool {
-	return (*Dialer)(da).GetCircuitBreaker(nodeID, rpc.DefaultClass).Ready()
+	br := (*Dialer)(da).GetCircuitBreaker(nodeID, rpc.DefaultClass)
+	return br == nil || br.Ready()
 }
 
 func (da *dialerAdapter) Dial(
