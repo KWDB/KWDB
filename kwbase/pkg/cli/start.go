@@ -1114,6 +1114,11 @@ func setupAndInitializeLoggingAndProfiling(
 	}
 
 	if logDir := startCtx.logDir.String(); logDir != "" {
+		if log.LogFileMaxSize <= 0 {
+			return nil, errors.Errorf("--log-file-max-size must be positive, got %s",
+				humanizeutil.IBytes(log.LogFileMaxSize))
+		}
+
 		ls := kwbaseCmd.PersistentFlags().Lookup(logflags.LogToStderrName)
 		if !ls.Changed {
 			// Unless the settings were overridden by the user, silence
