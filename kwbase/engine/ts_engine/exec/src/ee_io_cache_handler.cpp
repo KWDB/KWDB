@@ -16,10 +16,13 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <cstdio>
+#include <cstring>
 #include <sstream>
 
 #include "ee_exec_pool.h"
+#include "lg_api.h"
 
 namespace kwdbts {
 IOCacheHandler::IOCacheHandler(k_uint64 max_file_size)
@@ -110,6 +113,12 @@ KStatus IOCacheHandler::Open(const k_uint32 file_id, cache_type type) {
   }
 
   io_info_[file_id].fd_ = open(io_info_[file_id].path_, Flags, 0600);
+  if (io_info_[file_id].fd_ == -1) {
+    int err = errno;
+    LOG_ERROR("Failed to open cache file %s, error: %s",
+              io_info_[file_id].path_, strerror(err));
+    return KStatus::FAIL;
+  }
   return KStatus::SUCCESS;
 }
 
@@ -168,7 +177,9 @@ KStatus IOCacheHandler::Flush() {
   auto len = write_buffer_offset_;
 
   while (len > 0) {
-    Open(current_file_id_, cache_type::CACHE_WRITE);
+    if (Open(current_file_id_, cache_type::CACHE_WRITE) != KStatus::SUCCESS) {
+      return KStatus::FAIL;
+    }
 
     auto append_size =
         max_file_size_ == 0
@@ -212,7 +223,9 @@ KStatus IOCacheHandler::ReadFromFile(k_char* buf, k_uint64 offset,
                                      k_uint64 len) {
   if (max_file_size_ == 0) {
     read_buffer_offset_ = offset;
-    Open(0, cache_type::CACHE_READ);
+    if (Open(0, cache_type::CACHE_READ) != KStatus::SUCCESS) {
+      return KStatus::FAIL;
+    }
     if (offset + len > total_size_) {
       return KStatus::FAIL;
     }
@@ -247,7 +260,9 @@ KStatus IOCacheHandler::ReadFromFile(k_char* buf, k_uint64 offset,
   k_char* read_buf = buf;
 
   while (len > 0) {
-    Open(file_index, cache_type::CACHE_READ);
+    if (Open(file_index, cache_type::CACHE_READ) != KStatus::SUCCESS) {
+      return KStatus::FAIL;
+    }
     auto read_size = std::min(len, io_info_[file_index].size_ - offset_in_file);
     if (lseek(io_info_[file_index].fd_, offset_in_file, SEEK_SET) == -1) {
       return KStatus::FAIL;
