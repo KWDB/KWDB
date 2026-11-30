@@ -210,11 +210,12 @@ func (wfr *WindowFrameRun) FrameStartIdx(ctx context.Context, evalCtx *EvalConte
 			return wfr.RowIdx, nil
 		case OffsetFollowing:
 			offset := MustBeDInt(wfr.StartBoundOffset)
-			idx := wfr.RowIdx + int(offset)
-			if idx >= wfr.PartitionSize() {
-				idx = wfr.unboundedFollowing()
+			// Clip the offset before converting and adding it to avoid overflow.
+			end := wfr.PartitionSize()
+			if offset >= DInt(end-wfr.RowIdx) {
+				return end, nil
 			}
-			return idx, nil
+			return wfr.RowIdx + int(offset), nil
 		default:
 			return 0, errors.AssertionFailedf(
 				"unexpected WindowFrameBoundType in ROWS mode: %d",
@@ -384,11 +385,12 @@ func (wfr *WindowFrameRun) FrameEndIdx(ctx context.Context, evalCtx *EvalContext
 			return wfr.RowIdx + 1, nil
 		case OffsetFollowing:
 			offset := MustBeDInt(wfr.EndBoundOffset)
-			idx := wfr.RowIdx + int(offset) + 1
-			if idx >= wfr.PartitionSize() {
-				idx = wfr.unboundedFollowing()
+			// The end index is exclusive, so reserve one row before adding.
+			end := wfr.PartitionSize()
+			if offset >= DInt(end-wfr.RowIdx-1) {
+				return end, nil
 			}
-			return idx, nil
+			return wfr.RowIdx + int(offset) + 1, nil
 		case UnboundedFollowing:
 			return wfr.unboundedFollowing(), nil
 		default:
