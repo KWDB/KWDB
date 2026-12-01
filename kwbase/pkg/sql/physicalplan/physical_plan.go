@@ -2610,6 +2610,12 @@ type AggKey struct {
 	Constants []int64
 }
 
+// repeatedAggKey is used to represent column and aggregate type for each aggregate function
+type repeatedAggKey struct {
+	aggType  execinfrapb.AggregatorSpec_Func
+	argument uint32
+}
+
 // PushAggToStatisticReader push Agg to statistic reader
 func (p *PhysicalPlan) PushAggToStatisticReader(
 	exprCtx ExprContext,
@@ -2629,8 +2635,7 @@ func (p *PhysicalPlan) PushAggToStatisticReader(
 
 		scanCols := make([]execinfrapb.TSStatisticReaderSpec_Params, 0)
 		scanAgg := make([]int32, 0)
-		sumMap := make(map[uint32]int)
-		countMap := make(map[uint32]int)
+		repeatedAggMap := make(map[repeatedAggKey]int)
 		// pre render column types
 		inputColTypeArray := make([]*types.T, 0)
 		colIndex := 0
@@ -2647,7 +2652,11 @@ func (p *PhysicalPlan) PushAggToStatisticReader(
 		//      where avg has two members and other functions have one member.
 		renderAggColsMap := make(map[int][]int)
 
-		var addMap = func(key uint32, value int, destMap map[uint32]int) {
+		var addMap = func(typ execinfrapb.AggregatorSpec_Func, arg uint32, value int, destMap map[repeatedAggKey]int) {
+			key := repeatedAggKey{
+				aggType:  typ,
+				argument: arg,
+			}
 			if _, ok := destMap[key]; !ok {
 				destMap[key] = value
 			}
@@ -2667,11 +2676,11 @@ func (p *PhysicalPlan) PushAggToStatisticReader(
 		) error {
 			// prune repeat agg
 			if checkRepeat(&aggMap, params, constArguments, typ) {
-				if typ == execinfrapb.AggregatorSpec_SUM {
-					addRenderAggColsMap(originAggIdx, sumMap[params[0]], renderAggColsMap)
-				} else if typ == execinfrapb.AggregatorSpec_COUNT {
-					addRenderAggColsMap(originAggIdx, countMap[params[0]], renderAggColsMap)
+				k := repeatedAggKey{
+					aggType:  typ,
+					argument: params[0],
 				}
+				addRenderAggColsMap(originAggIdx, repeatedAggMap[k], renderAggColsMap)
 				return nil
 			}
 
@@ -2716,10 +2725,8 @@ func (p *PhysicalPlan) PushAggToStatisticReader(
 				}
 			}
 
-			if typ == execinfrapb.AggregatorSpec_SUM {
-				addMap(params[0], colIndex, sumMap)
-			} else if typ == execinfrapb.AggregatorSpec_COUNT {
-				addMap(params[0], colIndex, countMap)
+			if len(params) != 0 {
+				addMap(typ, params[0], colIndex, repeatedAggMap)
 			}
 			addRenderAggColsMap(originAggIdx, colIndex, renderAggColsMap)
 			colIndex++

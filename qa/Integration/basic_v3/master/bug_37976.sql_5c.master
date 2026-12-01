@@ -58,6 +58,28 @@ INSERT 1
 (8 rows)
 > drop database test_select_last cascade;
 DROP DATABASE
+> CREATE TS DATABASE tsdb3;
+CREATE TS DATABASE
+> CREATE TABLE tsdb3.t_min (
+                            ts TIMESTAMP NOT NULL,
+                            v BIGINT
+) TAGS (
+pk VARCHAR(50) NOT NULL
+) PRIMARY TAGS (pk);
+CREATE TABLE
+> SELECT last(v, '2970-01-01 00:00:00'), last(v, ts) FROM tsdb3.t_min GROUP BY pk;
+  last | last
+-------+-------
+(0 rows)
+> insert into tsdb3.t_min values ('2000-1-1 00:00:00', 60, 'abcd');
+INSERT 1
+> SELECT last(v, '2970-01-01 00:00:00'), last(v, ts) FROM tsdb3.t_min GROUP BY pk;
+  last | last
+-------+-------
+    60 |   60
+(1 row)
+> drop database tsdb3 cascade;
+DROP DATABASE
 > drop database if exists test_timebucket_gapfill_ns cascade;
 DROP DATABASE
 > create ts database test_timebucket_gapfill_ns;
