@@ -33,6 +33,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -2851,18 +2852,38 @@ func (p *PhysicalPlan) GetRealRightRouters(
 	nodes map[roachpb.NodeID]struct{}, rightRouters []ProcessorIdx, thisNodeID roachpb.NodeID,
 ) ([]ProcessorIdx, ProcessorIdx, bool) {
 	if len(nodes) > 1 && len(rightRouters) == 1 {
+		hasRightRouters := false
 		ps := []ProcessorIdx{}
-		for _, v := range p.Streams {
-			if v.DestProcessor == rightRouters[0] {
-				if _, ok := nodes[p.Processors[v.SourceProcessor].Node]; ok {
-					if p.Processors[v.SourceProcessor].Node != thisNodeID {
-						ps = append(ps, v.SourceProcessor)
-					}
-				}
+		nodeMap := make(map[roachpb.NodeID]struct{})
+		// find all nodes with ts data
+		for _, p := range p.Processors {
+			if p.Spec.Core.TsTagReader != nil {
+				nodeMap[p.Node] = struct{}{}
 			}
 		}
-		ps = append(ps, rightRouters[0])
-		return ps, rightRouters[0], true
+		for idx := len(p.Processors) - 1; idx >= 0; idx-- {
+			if len(nodeMap) == 0 {
+				// all nodes with ts data have been found
+				break
+			}
+
+			// find the last processor with ts data
+			if _, ok := nodeMap[p.Processors[idx].Node]; ok {
+				delete(nodeMap, p.Processors[idx].Node)
+				if rightRouters[0] == ProcessorIdx(idx) {
+					hasRightRouters = true
+				}
+				ps = append(ps, ProcessorIdx(idx))
+			}
+		}
+		sort.Slice(ps, func(i, j int) bool {
+			return ps[i] < ps[j]
+		})
+		oldRouter := rightRouters[0]
+		if hasRightRouters {
+			oldRouter = -1
+		}
+		return ps, oldRouter, true
 	}
 	return rightRouters, -1, false
 }
