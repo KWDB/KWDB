@@ -361,3 +361,70 @@ TEST_F(TestMMapPTagHashIndex, Update_ExistingKey) {
   EXPECT_EQ(result.first, 2);
   EXPECT_EQ(result.second, 110001);
 }
+
+// Regression for read_all(): it must not release the data lock / bucket lock
+// when a matching row is found while the bucket chain is still being walked.
+// Before the fix, the premature unlock plus the unlock after the loop kept
+// traversing without locks and unlocked the same rwlock twice, corrupting the
+// lock state: any later write-path call (remove/insert) could block forever.
+TEST_F(TestMMapPTagHashIndex, ReadAll_ThenWritePath) {
+  MMapPTagHashIndex index(sizeof(uint64_t));
+  ErrorInfo err_info;
+  index.open("ptag_hash_index", test_path_, "", O_CREAT | O_RDWR, err_info);
+
+  uint64_t key = 121212;
+  index.insert(reinterpret_cast<const char*>(&key), sizeof(key), 1, 120000);
+  index.insert(reinterpret_cast<const char*>(&key), sizeof(key), 2, 120001);
+
+  // Hits matching rows: the buggy path double-unlocked both locks here.
+  std::vector<std::pair<TableVersionID, TagPartitionTableRowID>> results;
+  ASSERT_EQ(index.get_all(reinterpret_cast<const char*>(&key), sizeof(key), results), 0);
+  EXPECT_EQ(results.size(), 2);
+
+  // The write path must stay usable after read_all (glibc: a corrupted reader
+  // counter makes wrlock block forever, so a hang here means the bug is back).
+  auto removed = index.remove(reinterpret_cast<const char*>(&key), sizeof(key));
+  EXPECT_EQ(removed.first, 2);
+  auto remaining = index.get(reinterpret_cast<const char*>(&key), sizeof(key));
+  EXPECT_EQ(remaining.first, 1);
+
+  auto results_all = index.remove_all(reinterpret_cast<const char*>(&key), sizeof(key));
+  EXPECT_EQ(results_all.size(), 1);
+  EXPECT_EQ(index.get(reinterpret_cast<const char*>(&key), sizeof(key)).first,
+            INVALID_TABLE_VERSION_ID);
+}
+
+// read_all() must hold the locks for the whole bucket-chain walk. Before the
+// fix the reader kept traversing after unlocking, racing with concurrent
+// remove()/insert() on the same key: rows could be read after being memset to
+// zero, and the extra unlock could release a lock held by the writer thread.
+TEST_F(TestMMapPTagHashIndex, ReadAll_ConcurrentWithModify) {
+  MMapPTagHashIndex index(sizeof(uint64_t));
+  ErrorInfo err_info;
+  index.open("ptag_hash_index", test_path_, "", O_CREAT | O_RDWR, err_info);
+
+  const uint64_t key = 131313;
+  const int kRounds = 20000;
+  index.insert(reinterpret_cast<const char*>(&key), sizeof(key), 1, 130000);
+
+  std::thread writer([&index, &key]() {
+    for (int i = 0; i < kRounds; ++i) {
+      index.remove(reinterpret_cast<const char*>(&key), sizeof(key));
+      index.insert(reinterpret_cast<const char*>(&key), sizeof(key),
+                   static_cast<TableVersionID>(i + 2), 130001);
+    }
+  });
+
+  std::vector<std::pair<TableVersionID, TagPartitionTableRowID>> results;
+  for (int i = 0; i < kRounds; ++i) {
+    results.clear();
+    ASSERT_EQ(index.get_all(reinterpret_cast<const char*>(&key), sizeof(key), results), 0);
+  }
+  writer.join();
+
+  // After the writer finishes exactly one version of the key must remain.
+  results.clear();
+  ASSERT_EQ(index.get_all(reinterpret_cast<const char*>(&key), sizeof(key), results), 0);
+  EXPECT_EQ(results.size(), 1);
+  EXPECT_EQ(results[0].second, 130001);
+}
