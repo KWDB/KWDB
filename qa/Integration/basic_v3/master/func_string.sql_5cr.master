@@ -186,14 +186,14 @@ SQLSTATE: 42883
 > select get_bit(s3,1) from ts_db.t1;
   get_bit
 -----------
-        1
-        1
+        0
+        0
 (2 rows)
 > select get_bit(s3,2) from ts_db.t1;
   get_bit
 -----------
-        0
-        0
+        1
+        1
 (2 rows)
 > select initcap(s1) from ts_db.t1;
   initcap
