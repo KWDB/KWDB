@@ -5610,8 +5610,8 @@ func (dsp *DistSQLPlanner) createPlanForBatchLookUpJoin(
 	}
 
 	// newRightRouters is the idxes of processors that need to add BatchLookUpJoin.
-	// gatewayRouter is the idx of ts summary processor when isChange is true, or -1 when isChange is false.
-	newRightRouters, _, isChange := p.GetRealRightRouters(nodeMap, rightRouters, dsp.nodeDesc.NodeID)
+	// oldRouter is the idx of ts summary processor when isChange is true, or -1 when isChange is false.
+	newRightRouters, oldRouter, isChange := p.GetRealRightRouters(nodeMap, rightRouters, dsp.nodeDesc.NodeID)
 
 	p.AddBLJoinStage(
 		nodes, core, post, leftTypes, rightTypes, leftMergeOrd, rightMergeOrd, leftRouters, newRightRouters,
@@ -5626,6 +5626,14 @@ func (dsp *DistSQLPlanner) createPlanForBatchLookUpJoin(
 					Type: execinfrapb.OutputRouterSpec_BY_GATHER,
 				}
 			}
+		}
+		if oldRouter != -1 {
+			// oldRouter is not -1, add it to ResultRouters.
+			// in the case that is no date in gateway node.
+			p.ResultRouters = append(p.ResultRouters, oldRouter)
+			sort.Slice(p.ResultRouters, func(i, j int) bool {
+				return p.ResultRouters[i] < p.ResultRouters[j]
+			})
 		}
 	}
 

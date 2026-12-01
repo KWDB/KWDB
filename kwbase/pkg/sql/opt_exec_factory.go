@@ -3305,15 +3305,17 @@ func (ef *execFactory) UpdateGroupInput(input *exec.Node) exec.Node {
 }
 
 // deleteSynchronizer delete the added synchronizer to avoid conflicts.
-func deleteSynchronizer(node *planNode) {
+func deleteSynchronizer(node *planNode) bool {
 	switch n := (*node).(type) {
 	case *synchronizerNode:
 		*node = n.plan
+		return true
 	case *renderNode:
-		deleteSynchronizer(&n.source.plan)
+		return deleteSynchronizer(&n.source.plan)
 	case *sortNode:
-		deleteSynchronizer(&n.plan)
+		return deleteSynchronizer(&n.plan)
 	}
+	return false
 }
 
 // parallelAgg parallel processing of agg executed in AE,
@@ -3327,8 +3329,9 @@ func parallelAgg(agg *groupNode) {
 		}
 	}
 	if !isDistinct {
-		deleteSynchronizer(&agg.plan)
-		agg.addSynchronizer = true
+		if deleteSynchronizer(&agg.plan) {
+			agg.addSynchronizer = true
+		}
 	}
 }
 
