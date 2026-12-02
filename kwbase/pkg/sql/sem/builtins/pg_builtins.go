@@ -357,18 +357,19 @@ func makePGPrivilegeInquiryDef(
 				var user string
 				if withUser {
 					var err error
-					user, err = getNameForArg(ctx, args[0], "pg_roles", "rolname")
+					Arg := tree.UnwrapDatum(ctx, args[0])
+					user, err = getNameForArg(ctx, Arg, "pg_roles", "rolname")
 					if err != nil {
 						return nil, err
 					}
 					if user == "" {
-						if _, ok := args[0].(*tree.DOid); ok {
+						if _, ok := Arg.(*tree.DOid); ok {
 							// Postgres returns falseifn no matching user is
 							// found when given an OID.
 							return tree.DBoolFalse, nil
 						}
 						return nil, pgerror.Newf(pgcode.UndefinedObject,
-							"role %s does not exist", args[0])
+							"role %s does not exist", Arg)
 					}
 
 					// Remove the first argument.
