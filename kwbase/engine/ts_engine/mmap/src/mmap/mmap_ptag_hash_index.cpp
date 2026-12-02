@@ -201,8 +201,6 @@ int MMapPTagHashIndex::read_all(const char *key, int len, std::vector<std::pair<
         if (this->compare(key, rownum)) {
             TableVersionID tmp_version = row(rownum)->tb_version;
             TagPartitionTableRowID tmp_part_rowid = row(rownum)->bt_row;
-            dataUnlock();
-            buckets_[bkt_ins_idx]->Unlock();
             result.emplace_back(std::make_pair(tmp_version, tmp_part_rowid));
         }
         rownum = row(rownum)->next_row;
