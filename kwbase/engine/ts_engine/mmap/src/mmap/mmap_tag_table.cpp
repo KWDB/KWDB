@@ -2142,7 +2142,7 @@ int TagTable::InsertForRedo(uint32_t group_id, uint32_t entity_id, kwdbts::TsRaw
     uint64_t joint_entity_id = (static_cast<uint64_t>(entity_id) << 32) | group_id;
     m_entity_row_index_->delete_data(reinterpret_cast<const char *>(&joint_entity_id), sizeof(uint64_t));
     if (m_entity_row_index_->put(reinterpret_cast<const char *>(&joint_entity_id), sizeof(uint64_t), ret.first, ret.second) < 0) {
-      LOG_ERROR("insert entity row hash index data failed. table_version: %u row_no: %lu ", ret.first, ret.second);
+      LOG_ERROR("insert entity row hash index data failed. table_version: %u row_no: %u ", ret.first, ret.second);
       return -1;
     }
 
