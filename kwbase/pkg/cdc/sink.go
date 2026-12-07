@@ -21,6 +21,7 @@ import (
 	"encoding/base64"
 	gojson "encoding/json"
 	"fmt"
+	"io/ioutil"
 	"net/url"
 	"strconv"
 	"strings"
@@ -39,24 +40,32 @@ import (
 	"github.com/pkg/errors"
 )
 
-// Constants for the sink options.
+// Sink schemes
 const (
-	SinkSchemeKafka            = `kafka`
-	SinkSchemeMock             = `mock`
-	SinkParameterSchemaTopic   = `schema_topic`
-	SinkParameterTLSEnabled    = `tls_enabled`
-	SinkParameterTopic         = `topic_name`
-	SinkParameterCACert        = `ca_cert`
-	SinkParameterClientCert    = `client_cert`
-	SinkParameterClientKey     = `client_key`
-	SinkParameterSASLEnabled   = `sasl_enabled`
-	SinkParameterSASLHandshake = `sasl_handshake`
-	SinkParameterSASLUser      = `sasl_user`
-	SinkParameterSASLPassword  = `sasl_password`
-	SinkParameterMockToDB      = `mock_sink_to_db`
+	SinkSchemeKafka = "kafka"
+	SinkSchemeMock  = "mock"
 )
 
-// TsPipeSinkMaxRetries indicates the retry times of Sink.
+// URI query parameter names
+const (
+	queryParamTopic          = "topic_name"
+	queryParamSchemaTopic    = "schema_topic"
+	queryParamTLS            = "tls_enabled"
+	queryParamCACert         = "ca_cert"
+	queryParamClientCert     = "client_cert"
+	queryParamClientKey      = "client_key"
+	queryParamCAFile         = "ca_cert_file"
+	queryParamClientCertFile = "client_cert_file"
+	queryParamClientKeyFile  = "client_key_file"
+	queryParamSASL           = "sasl_enabled"
+	queryParamSASLHandshake  = "sasl_handshake"
+	queryParamSASLUser       = "sasl_user"
+	queryParamSASLPassword   = "sasl_password"
+	queryParamSync           = "sync_mode"
+	queryParamMockDB         = "mock_sink_to_db"
+)
+
+// TsPipeSinkMaxRetries controls the maximum retry count for pipe sink operations.
 var TsPipeSinkMaxRetries = func() *settings.IntSetting {
 	s := settings.RegisterNonNegativeIntSetting(
 		"ts.pipe.sink_max_retries",
@@ -67,416 +76,451 @@ var TsPipeSinkMaxRetries = func() *settings.IntSetting {
 	return s
 }()
 
-// Sink is an abstraction for anything that a pipe may send into.
+// Sink is the common interface for all message destinations.
 type Sink interface {
-	// Send sends messages for asynchronous delivery on the sink.
 	Send(ctx context.Context, key string, value []byte) error
-
-	// SendWithFormat sends messages with the specified format for asynchronous delivery on the sink.
 	SendWithFormat(ctx context.Context, format cdcpb.FormatType, value []byte) error
-
-	// SendHighWater sends high-water message to sink.
 	SendHighWater(ctx context.Context, highWater int64) error
-
-	// Flush messages until every message enqueued by Send. If an error is
-	// returned, no guarantees are given about which messages have been
-	// delivered or not delivered.
 	Flush(ctx context.Context) error
-
-	// Close the sink, it does not guarantee delivery of outstanding messages.
 	Close() error
 }
 
-// CheckSlink checks if sinkURI valid.
-func CheckSlink(sinkURI string, enabled bool) error {
-	sink, err := CreateSink(
-		nil, sinkURI, int(TsPipeSinkMaxRetries.Default()), 0, !enabled,
-	)
-	if err != nil {
-		return err
-	}
+// ---------------------------------------------------------------------------
+// Kafka sink configuration and implementation
+// ---------------------------------------------------------------------------
 
-	if !enabled {
-		return nil
-	}
-
-	return sink.Close()
+// kafkaConnParams bundles all connection and authentication parameters for a Kafka sink.
+type kafkaConnParams struct {
+	brokers           string
+	topic             string
+	tlsOn             bool
+	caMaterial        []byte
+	certMaterial      []byte
+	keyMaterial       []byte
+	saslOn            bool
+	saslInitHandshake bool
+	saslUser          string
+	saslPass          string
+	syncSend          bool
+	retryLimit        int
+	maxMsgBytes       int
 }
 
-// CreateSink create a sink instance from sinkURI.
-func CreateSink(
-	_ context.Context, sinkURI string, maxRetries int, maxMessageBytes int, verifyOnly bool,
-) (Sink, error) {
+// extractKafkaParams parses the sink URI and extracts a kafkaConnParams struct.
+// It validates all mandatory and conditional parameters, returning descriptive errors.
+func extractKafkaParams(sinkURI string) (*kafkaConnParams, error) {
 	u, err := url.Parse(sinkURI)
 	if err != nil {
-		return nil, err
+		return nil, errors.Wrap(err, "invalid kafka sink URL")
 	}
-	q := u.Query()
+	raw := u.Query()
 
-	var newSink func() (Sink, error)
-	switch {
-	case u.Scheme == SinkSchemeKafka:
-		cfg, err := parseKafkaConfig(q)
+	p := &kafkaConnParams{
+		brokers:           u.Host,
+		saslInitHandshake: true, // default to true
+	}
+
+	// --- topic (required) ---
+	p.topic = raw.Get(queryParamTopic)
+	if p.topic == "" {
+		return nil, errors.Errorf("sink URI missing required parameter %q", queryParamTopic)
+	}
+
+	// --- unsupported feature ---
+	if raw.Get(queryParamSchemaTopic) != "" {
+		return nil, errors.Errorf("schema_topic is not yet available")
+	}
+
+	// --- TLS ---
+	if v := raw.Get(queryParamTLS); v != "" {
+		on, err := parseBoolParam(v, queryParamTLS)
 		if err != nil {
 			return nil, err
 		}
+		p.tlsOn = on
+	}
 
-		cfg.maxRetries = maxRetries
-		cfg.maxMessageBytes = maxMessageBytes
-		newSink = func() (Sink, error) {
-			return newKafkaSink(cfg, u.Host)
+	// --- certificates ---
+	// File-based inputs take precedence over inline base64.
+	caFile := raw.Get(queryParamCAFile)
+	certFile := raw.Get(queryParamClientCertFile)
+	keyFile := raw.Get(queryParamClientKeyFile)
+
+	hasFiles := caFile != "" || certFile != "" || keyFile != ""
+	if hasFiles {
+		if !p.tlsOn {
+			return nil, errors.New("certificate files given but TLS is not enabled")
 		}
-	case u.Scheme == SinkSchemeMock:
-		cfg, err := parseKafkaConfig(q)
+		p.caMaterial, err = loadFileBytes(caFile)
+		if err != nil {
+			return nil, errors.Wrap(err, "reading CA certificate file")
+		}
+		p.certMaterial, err = loadFileBytes(certFile)
+		if err != nil {
+			return nil, errors.Wrap(err, "reading client certificate file")
+		}
+		p.keyMaterial, err = loadFileBytes(keyFile)
+		if err != nil {
+			return nil, errors.Wrap(err, "reading client key file")
+		}
+	} else {
+		// Inline base64-encoded data
+		p.caMaterial, err = decodeBase64Param(raw, queryParamCACert)
 		if err != nil {
 			return nil, err
 		}
-
-		newSink = func() (Sink, error) {
-			return newMockSink(cfg.topic, sinkURI)
+		p.certMaterial, err = decodeBase64Param(raw, queryParamClientCert)
+		if err != nil {
+			return nil, err
 		}
-	default:
-		return nil, errors.Errorf("Sink schema %q is not yet supported", u.Scheme)
+		p.keyMaterial, err = decodeBase64Param(raw, queryParamClientKey)
+		if err != nil {
+			return nil, err
+		}
+		// If inline cert/key are provided, TLS must be on.
+		if (p.certMaterial != nil || p.keyMaterial != nil) && !p.tlsOn {
+			return nil, errors.Errorf("TLS client credentials require %s=true", queryParamTLS)
+		}
 	}
 
-	if verifyOnly {
+	// --- SASL ---
+	if v := raw.Get(queryParamSASL); v != "" {
+		on, err := parseBoolParam(v, queryParamSASL)
+		if err != nil {
+			return nil, err
+		}
+		p.saslOn = on
+	}
+
+	if v := raw.Get(queryParamSASLHandshake); v != "" {
+		if !p.saslOn {
+			return nil, errors.Errorf("%s can only be used when SASL is enabled", queryParamSASLHandshake)
+		}
+		val, err := parseBoolParam(v, queryParamSASLHandshake)
+		if err != nil {
+			return nil, err
+		}
+		p.saslInitHandshake = val
+	}
+
+	p.saslUser = raw.Get(queryParamSASLUser)
+	p.saslPass = raw.Get(queryParamSASLPassword)
+
+	if p.saslOn {
+		if p.saslUser == "" {
+			return nil, errors.New("SASL is enabled but sasl_user is not set")
+		}
+		if p.saslPass == "" {
+			return nil, errors.New("SASL is enabled but sasl_password is not set")
+		}
+	} else {
+		if p.saslUser != "" || p.saslPass != "" {
+			return nil, errors.Errorf("SASL credentials found but %s is false", queryParamSASL)
+		}
+	}
+
+	// --- sync / async ---
+	if v := raw.Get(queryParamSync); v != "" {
+		on, err := parseBoolParam(v, queryParamSync)
+		if err != nil {
+			return nil, err
+		}
+		p.syncSend = on
+	}
+
+	return p, nil
+}
+
+// loadFileBytes reads the file at path and returns its content. Empty path yields nil, nil.
+func loadFileBytes(path string) ([]byte, error) {
+	if path == "" {
 		return nil, nil
 	}
-
-	s, err := newSink()
+	data, err := ioutil.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, errors.Wrapf(err, "cannot read file %q", path)
 	}
-
-	return s, nil
+	return data, nil
 }
 
-func parseKafkaConfig(q url.Values) (*kafkaSinkConfig, error) {
-	cfg := &kafkaSinkConfig{}
-	var err error
-	cfg.topic = q.Get(SinkParameterTopic)
-	if cfg.topic == "" {
-		return nil, errors.Errorf(`%s is empty`, SinkParameterTopic)
+// decodeBase64Param decodes a base64 query parameter, removes it from raw, and returns raw bytes.
+func decodeBase64Param(raw url.Values, name string) ([]byte, error) {
+	enc := raw.Get(name)
+	raw.Del(name)
+	if enc == "" {
+		return nil, nil
 	}
-	q.Del(SinkParameterTopic)
-	if schemaTopic := q.Get(SinkParameterSchemaTopic); schemaTopic != `` {
-		return nil, errors.Errorf(`%s is not yet supported`, SinkParameterSchemaTopic)
+	dec, err := base64.StdEncoding.DecodeString(enc)
+	if err != nil {
+		return nil, errors.Errorf("parameter %q contains invalid base64 data", name)
 	}
-	q.Del(SinkParameterSchemaTopic)
-	if tlsBool := q.Get(SinkParameterTLSEnabled); tlsBool != `` {
-		var err error
-		if cfg.tlsEnabled, err = strconv.ParseBool(tlsBool); err != nil {
-			return nil, errors.Errorf(`Parameter %s must be a bool: %s`, SinkParameterTLSEnabled, err)
-		}
-	}
-	q.Del(SinkParameterTLSEnabled)
-	if caCertHex := q.Get(SinkParameterCACert); caCertHex != `` {
-		if cfg.caCert, err = base64.StdEncoding.DecodeString(caCertHex); err != nil {
-			return nil, errors.Errorf(`Parameter %s must be base 64 encoded: %s`, SinkParameterCACert, err)
-		}
-	}
-	q.Del(SinkParameterCACert)
-	if clientCertHex := q.Get(SinkParameterClientCert); clientCertHex != `` {
-		if cfg.clientCert, err = base64.StdEncoding.DecodeString(clientCertHex); err != nil {
-			return nil, errors.Errorf(`Parameter %s must be base 64 encoded: %s`, SinkParameterClientCert, err)
-		}
-	}
-	q.Del(SinkParameterClientCert)
-	if clientKeyHex := q.Get(SinkParameterClientKey); clientKeyHex != `` {
-		if cfg.clientKey, err = base64.StdEncoding.DecodeString(clientKeyHex); err != nil {
-			return nil, errors.Errorf(`Parameter %s must be base 64 encoded: %s`, SinkParameterClientKey, err)
-		}
-	}
-	q.Del(SinkParameterClientKey)
+	return dec, nil
+}
 
-	saslParameter := q.Get(SinkParameterSASLEnabled)
-	q.Del(SinkParameterSASLEnabled)
-	if saslParameter != `` {
-		b, err := strconv.ParseBool(saslParameter)
+// parseBoolParam converts a query value to bool, or returns a descriptive error.
+func parseBoolParam(val, name string) (bool, error) {
+	b, err := strconv.ParseBool(val)
+	if err != nil {
+		return false, errors.Errorf("parameter %q must be 'true' or 'false', got %q", name, val)
+	}
+	return b, nil
+}
+
+// kafkaSink is a Sink implementation backed by a Kafka cluster.
+type kafkaSink struct {
+	params *kafkaConnParams
+
+	client    sarama.Client
+	syncProd  sarama.SyncProducer
+	asyncProd sarama.AsyncProducer
+
+	// Async flush coordination
+	mu         syncutil.Mutex
+	cond       *sync.Cond
+	pending    int
+	firstErr   error
+	terminated bool
+
+	wg     sync.WaitGroup
+	stopCh chan struct{}
+}
+
+var _ Sink = (*kafkaSink)(nil)
+
+// newKafkaSink creates a new Kafka sink from the given connection parameters.
+func newKafkaSink(params *kafkaConnParams) (Sink, error) {
+	cfg := sarama.NewConfig()
+	cfg.ClientID = "KaiwuDB"
+	cfg.Net.DialTimeout = 500 * time.Millisecond
+	cfg.Producer.Return.Successes = true
+	cfg.Producer.Retry.Max = params.retryLimit
+	cfg.Producer.Retry.Backoff = 2 * time.Second
+	cfg.Producer.MaxMessageBytes = 1024 * 1024 * 1024 // 1 GiB
+
+	// TLS setup
+	if params.tlsOn {
+		tc := &tls.Config{}
+		if len(params.caMaterial) > 0 {
+			pool := x509.NewCertPool()
+			if !pool.AppendCertsFromPEM(params.caMaterial) {
+				return nil, errors.New("failed to add CA certificate to pool")
+			}
+			tc.RootCAs = pool
+		}
+		if len(params.certMaterial) > 0 {
+			if len(params.keyMaterial) == 0 {
+				return nil, errors.New("client certificate supplied without a private key")
+			}
+			kp, err := tls.X509KeyPair(params.certMaterial, params.keyMaterial)
+			if err != nil {
+				return nil, errors.Wrap(err, "invalid client certificate/key pair")
+			}
+			tc.Certificates = []tls.Certificate{kp}
+		}
+		cfg.Net.TLS.Enable = true
+		cfg.Net.TLS.Config = tc
+	}
+
+	// SASL
+	if params.saslOn {
+		cfg.Net.SASL.Enable = true
+		cfg.Net.SASL.Handshake = params.saslInitHandshake
+		cfg.Net.SASL.User = params.saslUser
+		cfg.Net.SASL.Password = params.saslPass
+	}
+
+	brokerList := strings.Split(params.brokers, ",")
+	client, err := sarama.NewClient(brokerList, cfg)
+	if err != nil {
+		return nil, pgerror.Wrapf(err, pgcode.CannotConnectNow,
+			"kafka connection to %s failed", params.brokers)
+	}
+
+	ks := &kafkaSink{
+		params: params,
+		client: client,
+		stopCh: make(chan struct{}),
+	}
+	ks.cond = sync.NewCond(&ks.mu)
+
+	if params.syncSend {
+		ks.syncProd, err = sarama.NewSyncProducerFromClient(client)
 		if err != nil {
-			return nil, errors.Wrapf(err, `Parameter %s must be a bool:`, SinkParameterSASLEnabled)
+			_ = client.Close()
+			return nil, pgerror.Wrapf(err, pgcode.CannotConnectNow,
+				"kafka sync producer setup for %s failed", params.brokers)
 		}
-		cfg.saslEnabled = b
-	}
-	handshakeParameter := q.Get(SinkParameterSASLHandshake)
-	q.Del(SinkParameterSASLHandshake)
-	if handshakeParameter == `` {
-		cfg.saslHandshake = true
 	} else {
-		if !cfg.saslEnabled {
-			return nil, errors.Errorf(`%s must be enabled to configure SASL handshake behavior`, SinkParameterSASLEnabled)
-		}
-		b, err := strconv.ParseBool(handshakeParameter)
+		ks.asyncProd, err = sarama.NewAsyncProducerFromClient(client)
 		if err != nil {
-			return nil, errors.Wrapf(err, `Parameter %s must be a bool:`, SinkParameterSASLHandshake)
+			_ = client.Close()
+			return nil, pgerror.Wrapf(err, pgcode.CannotConnectNow,
+				"kafka async producer setup for %s failed", params.brokers)
 		}
-		cfg.saslHandshake = b
-	}
-	cfg.saslUser = q.Get(SinkParameterSASLUser)
-	q.Del(SinkParameterSASLUser)
-	cfg.saslPassword = q.Get(SinkParameterSASLPassword)
-	q.Del(SinkParameterSASLPassword)
-	if cfg.saslEnabled {
-		if cfg.saslUser == `` {
-			return nil, errors.Errorf(`%s must be provided when SASL is enabled`, SinkParameterSASLUser)
-		}
-		if cfg.saslPassword == `` {
-			return nil, errors.Errorf(`%s must be provided when SASL is enabled`, SinkParameterSASLPassword)
-		}
-	} else {
-		if cfg.saslUser != `` {
-			return nil, errors.Errorf(`%s must be enabled if a SASL user is provided`, SinkParameterSASLEnabled)
-		}
-		if cfg.saslPassword != `` {
-			return nil, errors.Errorf(`%s must be enabled if a SASL password is provided`, SinkParameterSASLEnabled)
-		}
+		ks.wg.Add(1)
+		go ks.drainAsyncResults()
 	}
 
-	return cfg, nil
+	return ks, nil
 }
 
-type kafkaSinkConfig struct {
-	topic           string
-	tlsEnabled      bool
-	caCert          []byte
-	clientCert      []byte
-	clientKey       []byte
-	saslEnabled     bool
-	saslHandshake   bool
-	saslUser        string
-	saslPassword    string
-	maxRetries      int
-	maxMessageBytes int
+// drainAsyncResults reads from the async producer channels and updates pending count and errors.
+func (ks *kafkaSink) drainAsyncResults() {
+	defer ks.wg.Done()
+	for {
+		select {
+		case <-ks.stopCh:
+			return
+		case _, ok := <-ks.asyncProd.Successes():
+			if !ok {
+				return
+			}
+			ks.mu.Lock()
+			ks.pending--
+			if ks.pending == 0 {
+				ks.cond.Broadcast()
+			}
+			ks.mu.Unlock()
+		case e, ok := <-ks.asyncProd.Errors():
+			if !ok {
+				return
+			}
+			ks.mu.Lock()
+			if ks.firstErr == nil {
+				ks.firstErr = e.Err
+			}
+			ks.pending--
+			if ks.pending == 0 {
+				ks.cond.Broadcast()
+			}
+			ks.mu.Unlock()
+		}
+	}
 }
 
-type kafkaMessagePusher struct {
-	cfg                 *kafkaSinkConfig
-	client              sarama.Client
-	producer            sarama.AsyncProducer
-	lastMetadataRefresh time.Time
-
-	stopCh    chan struct{}
-	waitGroup sync.WaitGroup
-
-	lock          syncutil.Mutex
-	inflightCount int64
-	flushErr      error
-	flushCh       chan struct{}
-}
-
-var _ Sink = &kafkaMessagePusher{}
-
-// Send implements the Sink interface
-func (k *kafkaMessagePusher) Send(ctx context.Context, key string, value []byte) error {
-	msg := &sarama.ProducerMessage{
-		Topic: k.cfg.topic,
+// buildMessage creates a sarama.ProducerMessage with the given key/value.
+func (ks *kafkaSink) buildMessage(key string, value []byte) *sarama.ProducerMessage {
+	return &sarama.ProducerMessage{
+		Topic: ks.params.topic,
 		Key:   sarama.StringEncoder(key),
 		Value: sarama.ByteEncoder(value),
 	}
-
-	return k.sendMessage(ctx, msg)
 }
 
-// SendWithFormat implements the Sink interface
-func (k *kafkaMessagePusher) SendWithFormat(
-	ctx context.Context, _ cdcpb.FormatType, value []byte,
-) error {
-	return k.Send(ctx, timeutil.Now().String(), value)
+// Send enqueues a message for delivery (async) or sends it immediately (sync).
+func (ks *kafkaSink) Send(ctx context.Context, key string, value []byte) error {
+	return ks.sendMessage(ctx, ks.buildMessage(key, value))
 }
 
-// SendHighWater implements the Sink interface
-func (k *kafkaMessagePusher) SendHighWater(ctx context.Context, highWater int64) error {
-	if timeutil.Since(k.lastMetadataRefresh) > time.Minute {
-		if err := k.client.RefreshMetadata(k.cfg.topic); err != nil {
-			return err
-		}
-		k.lastMetadataRefresh = timeutil.Now()
+// SendWithFormat ignores the format hint and delegates to Send.
+func (ks *kafkaSink) SendWithFormat(ctx context.Context, _ cdcpb.FormatType, value []byte) error {
+	return ks.Send(ctx, timeutil.Now().String(), value)
+}
+
+// SendHighWater pushes a high-water mark message after refreshing metadata.
+func (ks *kafkaSink) SendHighWater(ctx context.Context, highWater int64) error {
+	// Periodic metadata refresh is safe to call every time; Kafka client caches.
+	if err := ks.client.RefreshMetadata(ks.params.topic); err != nil {
+		return err
 	}
-
 	msg := &sarama.ProducerMessage{
-		Topic: k.cfg.topic,
+		Topic: ks.params.topic,
 		Key:   nil,
 		Value: sarama.ByteEncoder(strconv.FormatInt(highWater, 10)),
 	}
-	if err := k.sendMessage(ctx, msg); err != nil {
+	return ks.sendMessage(ctx, msg)
+}
+
+// sendMessage dispatches the message according to the configured mode.
+func (ks *kafkaSink) sendMessage(ctx context.Context, msg *sarama.ProducerMessage) error {
+	if ks.params.syncSend {
+		_, _, err := ks.syncProd.SendMessage(msg)
 		return err
 	}
 
-	return nil
-}
+	// Async mode
+	ks.mu.Lock()
+	defer ks.mu.Unlock()
 
-// Flush implements the Sink interface
-func (k *kafkaMessagePusher) Flush(ctx context.Context) error {
-	flushCh := make(chan struct{}, 1)
-
-	k.lock.Lock()
-	inflightCount := k.inflightCount
-	flushErr := k.flushErr
-	k.flushErr = nil
-	immediateFlush := inflightCount == 0 || flushErr != nil
-	if !immediateFlush {
-		k.flushCh = flushCh
+	if ks.terminated {
+		return errors.New("kafka sink has been closed")
 	}
-	k.lock.Unlock()
-
-	if immediateFlush {
-		return flushErr
+	if ks.firstErr != nil {
+		return ks.firstErr
 	}
+	ks.pending++
 
-	if log.V(1) {
-		log.Infof(ctx, "flush waiting for %d inflight messages", inflightCount)
-	}
 	select {
 	case <-ctx.Done():
+		ks.pending--
 		return ctx.Err()
-	case <-flushCh:
-		k.lock.Lock()
-		flushErr := k.flushErr
-		k.flushErr = nil
-		k.lock.Unlock()
-		return flushErr
+	case ks.asyncProd.Input() <- msg:
+		return nil
 	}
 }
 
-// Close implements the Sink interface
-func (k *kafkaMessagePusher) Close() error {
-	if k.stopCh == nil {
+// Flush waits until all outstanding async messages are acknowledged.
+func (ks *kafkaSink) Flush(ctx context.Context) error {
+	if ks.params.syncSend {
 		return nil
 	}
 
-	close(k.stopCh)
-	k.waitGroup.Wait()
-	_ = k.producer.Close()
-	if k.client != nil {
-		return k.client.Close()
+	ks.mu.Lock()
+	if ks.pending == 0 || ks.firstErr != nil {
+		err := ks.firstErr
+		ks.firstErr = nil
+		ks.mu.Unlock()
+		return err
 	}
+	ks.mu.Unlock()
 
-	return nil
-}
-
-func (k *kafkaMessagePusher) start() {
-	k.stopCh = make(chan struct{})
-	k.waitGroup.Add(1)
-	go k.waitSendResults()
-}
-
-func (k *kafkaMessagePusher) sendMessage(ctx context.Context, msg *sarama.ProducerMessage) error {
-	k.lock.Lock()
-	k.inflightCount++
-	k.lock.Unlock()
+	waitDone := make(chan error, 1)
+	go func() {
+		ks.mu.Lock()
+		defer ks.mu.Unlock()
+		for ks.pending > 0 && ks.firstErr == nil {
+			ks.cond.Wait()
+		}
+		err := ks.firstErr
+		ks.firstErr = nil
+		waitDone <- err
+	}()
 
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
-	case k.producer.Input() <- msg:
-	}
-
-	return nil
-}
-
-func (k *kafkaMessagePusher) waitSendResults() {
-	defer k.waitGroup.Done()
-
-	for {
-		select {
-		case <-k.stopCh:
-			return
-		case <-k.producer.Successes():
-		case err := <-k.producer.Errors():
-			k.lock.Lock()
-			if k.flushErr == nil {
-				k.flushErr = err
-			}
-			k.lock.Unlock()
-		}
-
-		k.lock.Lock()
-		k.inflightCount--
-		if k.inflightCount == 0 && k.flushCh != nil {
-			k.flushCh <- struct{}{}
-			k.flushCh = nil
-		}
-		k.lock.Unlock()
+	case e := <-waitDone:
+		return e
 	}
 }
 
-func newKafkaSink(cfg *kafkaSinkConfig, serverAddr string) (Sink, error) {
-	sink := &kafkaMessagePusher{cfg: cfg}
-
-	config := sarama.NewConfig()
-	config.ClientID = `KaiwuDB`
-	config.Net.DialTimeout = 500 * time.Millisecond
-	config.Producer.Return.Successes = true
-	config.Producer.Retry.Max = cfg.maxRetries
-	config.Producer.Retry.Backoff = 2 * time.Second
-
-	if cfg.caCert != nil {
-		if !cfg.tlsEnabled {
-			return nil, errors.Errorf(`%s requires %s=true`, SinkParameterCACert, SinkParameterTLSEnabled)
-		}
-		caCertPool := x509.NewCertPool()
-		caCertPool.AppendCertsFromPEM(cfg.caCert)
-		config.Net.TLS.Config = &tls.Config{
-			RootCAs: caCertPool,
-		}
-		config.Net.TLS.Enable = true
-	} else if cfg.tlsEnabled {
-		config.Net.TLS.Enable = true
+// Close shuts down producers and the underlying client.
+func (ks *kafkaSink) Close() error {
+	ks.mu.Lock()
+	if ks.terminated {
+		ks.mu.Unlock()
+		return nil
 	}
+	ks.terminated = true
+	ks.mu.Unlock()
 
-	if cfg.clientCert != nil {
-		if !cfg.tlsEnabled {
-			return nil, errors.Errorf(`%s requires %s=true`, SinkParameterClientCert, SinkParameterTLSEnabled)
-		}
-		if cfg.clientKey == nil {
-			return nil, errors.Errorf(`%s requires %s to be set`, SinkParameterClientCert, SinkParameterClientKey)
-		}
-		cert, err := tls.X509KeyPair(cfg.clientCert, cfg.clientKey)
-		if err != nil {
-			return nil, errors.Errorf(`invalid client certificate data provided: %s`, err)
-		}
-		if config.Net.TLS.Config == nil {
-			config.Net.TLS.Config = &tls.Config{}
-		}
-		config.Net.TLS.Config.Certificates = []tls.Certificate{cert}
-	} else if cfg.clientKey != nil {
-		return nil, errors.Errorf(`%s requires %s to be set`, SinkParameterClientKey, SinkParameterClientCert)
+	close(ks.stopCh)
+
+	if ks.asyncProd != nil {
+		ks.asyncProd.AsyncClose()
 	}
+	ks.wg.Wait()
 
-	if cfg.saslEnabled {
-		config.Net.SASL.Enable = true
-		config.Net.SASL.Handshake = cfg.saslHandshake
-		config.Net.SASL.User = cfg.saslUser
-		config.Net.SASL.Password = cfg.saslPassword
+	if ks.syncProd != nil {
+		if err := ks.syncProd.Close(); err != nil {
+			log.Warningf(context.Background(), "closing sync producer: %v", err)
+		}
 	}
-
-	config.Producer.Flush.Messages = 1
-	config.Producer.Flush.MaxMessages = 1000
-	config.Producer.Flush.Frequency = time.Hour
-	// Producer.MaxMessageBytes is set to 1G, which is larger than the Kafka server's default of 1MB,
-	// ensuring no limitation on the producer side.
-	config.Producer.MaxMessageBytes = 1024 * 1024 * 1024
-
-	var err error
-	sink.client, err = sarama.NewClient(strings.Split(serverAddr, `,`), config)
-	if err != nil {
-		err = pgerror.Wrapf(err, pgcode.CannotConnectNow,
-			`connecting to kafka: %s`, serverAddr)
-		return nil, err
-	}
-
-	sink.producer, err = sarama.NewAsyncProducerFromClient(sink.client)
-	if err != nil {
-		err = pgerror.Wrapf(err, pgcode.CannotConnectNow,
-			`connecting to kafka: %s`, serverAddr)
-		return nil, err
-	}
-
-	sink.start()
-	return sink, nil
+	return ks.client.Close()
 }
 
-// MockSink used to test.
+// MockSink is a test double for the Sink interface that stores messages in memory
+// or forwards them to a database for verification.
 type MockSink struct {
 	table     string
 	db        *pgx.Conn
@@ -485,35 +529,59 @@ type MockSink struct {
 	mu        syncutil.Mutex
 }
 
-// SendWithFormat implements the Sink interface
-func (m *MockSink) SendWithFormat(ctx context.Context, _ cdcpb.FormatType, value []byte) error {
-	return m.Send(ctx, "", value)
+var _ Sink = &MockSink{}
+
+// MockData is a global map used by unit tests to capture messages sent to mock sinks.
+var MockData map[string][][]byte
+
+// newMockSink creates a mock sink for testing purposes.
+func newMockSink(topic, uri string) (Sink, error) {
+	s := &MockSink{topic: topic}
+	if MockData == nil && cdcpb.MockData != nil {
+		MockData = cdcpb.MockData
+	}
+	if MockData != nil {
+		if _, ok := MockData[topic]; !ok {
+			MockData[topic] = [][]byte{}
+		}
+	}
+	if strings.Contains(uri, queryParamMockDB) {
+		u, err := url.Parse(uri)
+		if err != nil {
+			return nil, err
+		}
+		q := u.Query()
+		s.table = q.Get(queryParamMockDB)
+		cfg, err := pgx.ParseURI(strings.ReplaceAll(uri, "mock://", "postgresql://"))
+		if err != nil {
+			return nil, err
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.db, err = pgx.Connect(cfg)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return s, nil
 }
 
-// Send implements the Sink interface
+// Send processes a message and stores it in the mock database or memory.
 func (m *MockSink) Send(_ context.Context, key string, value []byte) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	var msg MessageFormat
-	err := gojson.Unmarshal(value, &msg)
-	if err != nil {
+	if err := gojson.Unmarshal(value, &msg); err != nil {
 		return err
 	}
-
 	if strings.Contains(msg.Table, "kafka_error") {
-		return errors.Errorf(`Failed to produce message to topic %s: 
-kafka server: Message was too large, server rejected it to avoid allocation error.`,
-			m.topic,
-		)
+		return errors.Errorf("Failed to produce message to topic %s: "+
+			"kafka server: Message was too large, server rejected it to avoid allocation error.", m.topic)
 	}
-
 	if strings.Contains(msg.Table, "error") {
-		return errors.Errorf(`Failed to send data to topic %s.`,
-			m.topic,
-		)
+		return errors.Errorf("Failed to send data to topic %s.", m.topic)
 	}
-
 	if m.db != nil {
 		if msg.Statement != "" {
 			if _, err := m.db.Exec(
@@ -523,10 +591,8 @@ kafka server: Message was too large, server rejected it to avoid allocation erro
 				return err
 			}
 		} else if len(msg.ColumnValues) > 0 {
-
 			for _, row := range msg.ColumnValues {
 				var ts int64
-
 				if strings.Contains(msg.ColumnTypes[0], "TIMESTAMP") {
 					ts = int64(row[0].(float64))
 				} else {
@@ -541,93 +607,86 @@ kafka server: Message was too large, server rejected it to avoid allocation erro
 				}
 			}
 		}
-
 		return nil
 	}
-
-	// fvt case
 	if MockData == nil {
 		fmt.Println(m.topic, key, string(value))
 		return nil
 	}
-
-	// ut case
-	if _, ok := MockData[m.topic]; !ok {
-		MockData[m.topic] = [][]byte{}
-	}
-
 	data := make([]byte, len(value))
 	copy(data, value)
 	MockData[m.topic] = append(MockData[m.topic], data)
-
 	return nil
 }
 
-// SendHighWater implements the Sink interface.
+// SendWithFormat delegates to Send, ignoring the format type.
+func (m *MockSink) SendWithFormat(ctx context.Context, _ cdcpb.FormatType, value []byte) error {
+	return m.Send(ctx, "", value)
+}
+
+// SendHighWater records the high-water mark for later verification.
 func (m *MockSink) SendHighWater(_ context.Context, highWater int64) error {
 	m.highWater = highWater
 	return nil
 }
 
-// Flush implements the Sink interface.
-func (m *MockSink) Flush(_ context.Context) error {
+// Flush is a no-op for the mock sink.
+func (m *MockSink) Flush(_ context.Context) error { return nil }
 
-	return nil
-}
-
-// Close implements the Sink interface.
+// Close disconnects the mock database connection if one was opened.
 func (m *MockSink) Close() error {
 	if m.db != nil {
-		err := m.db.Close()
-		if err != nil {
-			return err
-		}
+		return m.db.Close()
 	}
-
 	return nil
 }
 
-var _ Sink = &MockSink{}
+// CheckSlink validates the sink URI by attempting to create a sink (optionally in verify-only mode).
+func CheckSlink(sinkURI string, enabled bool) error {
+	sink, err := CreateSink(context.Background(), sinkURI, int(TsPipeSinkMaxRetries.Default()), 0, !enabled)
+	if err != nil {
+		return err
+	}
+	if !enabled {
+		return nil
+	}
+	return sink.Close()
+}
 
-// MockData used to test.
-var MockData map[string][][]byte
-
-func newMockSink(topic string, uri string) (Sink, error) {
-	sink := &MockSink{
-		topic: topic,
+// CreateSink builds the appropriate Sink implementation from the given URI.
+func CreateSink(
+	_ context.Context, sinkURI string, maxRetries int, maxMsgBytes int, verifyOnly bool,
+) (Sink, error) {
+	u, err := url.Parse(sinkURI)
+	if err != nil {
+		return nil, err
 	}
 
-	if MockData == nil && cdcpb.MockData != nil {
-		MockData = cdcpb.MockData
-	}
-
-	if MockData != nil {
-		if _, ok := MockData[topic]; !ok {
-			MockData[topic] = [][]byte{}
-		}
-	}
-
-	if strings.Contains(uri, SinkParameterMockToDB) {
-		u, err := url.Parse(uri)
+	switch u.Scheme {
+	case SinkSchemeKafka:
+		params, err := extractKafkaParams(sinkURI)
 		if err != nil {
 			return nil, err
 		}
+		params.retryLimit = maxRetries
+		params.maxMsgBytes = maxMsgBytes
+		if verifyOnly {
+			return nil, nil
+		}
+		return newKafkaSink(params)
 
-		q := u.Query()
-		sink.table = q.Get(SinkParameterMockToDB)
-		cfg, err := pgx.ParseURI(strings.ReplaceAll(uri, "mock://", "postgresql://"))
+	case SinkSchemeMock:
+		// For mock we only need the topic; parse a minimal config to get it.
+		params, err := extractKafkaParams(sinkURI)
 		if err != nil {
 			return nil, err
 		}
-
-		sink.mu.Lock()
-		defer sink.mu.Unlock()
-
-		sink.db, err = pgx.Connect(cfg)
-		if err != nil {
-			return nil, err
+		if verifyOnly {
+			return nil, nil
 		}
+		return newMockSink(params.topic, sinkURI)
+
+	default:
+		return nil, errors.Errorf("unsupported sink scheme %q", u.Scheme)
 	}
-
-	return sink, nil
 }
