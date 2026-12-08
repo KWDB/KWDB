@@ -2864,7 +2864,7 @@ func (p *PhysicalPlan) GetRealRightRouters(
 		nodeMap := make(map[roachpb.NodeID]struct{})
 		// find all nodes with ts data
 		for _, p := range p.Processors {
-			if p.Spec.Core.TsTagReader != nil {
+			if p.ExecInTSEngine() {
 				nodeMap[p.Node] = struct{}{}
 			}
 		}

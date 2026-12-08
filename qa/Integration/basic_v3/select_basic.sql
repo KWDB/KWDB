@@ -160,5 +160,5 @@ CREATE TABLE crash_min (
 ) PRIMARY TAGS(tag_pk);
 INSERT INTO crash_min (ts, col_dummy, tag_a, tag_b, tag_pk) VALUES ('2026-06-01 00:00:00+00:00', 1, 100, 10, 'pk');
 SELECT t.*, CASE WHEN t.tag_a <> t.tag_a THEN t.tag_b ELSE t.col_dummy END, t.* FROM crash_min t
-WHERE ts >= now() - INTERVAL '184 days' ORDER BY ts DESC;
+WHERE ts >= '2026-11-30 00:00:00+00:00'::timestamp - INTERVAL '184 days' ORDER BY ts DESC;
 drop database test_ts cascade;
