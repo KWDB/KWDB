@@ -21,7 +21,7 @@ import (
 // This file wires the sql package's planner into the mlmgt package. The
 // mlmgt package deliberately does not depend on the sql package so that the
 // ML management logic stays independent of the execution engine; everything
-// it needs from the planner is funnelled through
+// it needs from the planner is funneled through
 // mlmgt.GenericPlannerAdapter.
 
 // mlSettingsAdapter adapts cluster settings to mlmgt.SettingsAdapter.

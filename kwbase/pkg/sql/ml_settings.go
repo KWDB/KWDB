@@ -6,9 +6,7 @@
 
 package sql
 
-import (
-	"gitee.com/kwbasedb/kwbase/pkg/settings"
-)
+import "gitee.com/kwbasedb/kwbase/pkg/settings"
 
 // MLAgentAddress is the address of the KWDB ML agent (gRPC endpoint).
 //

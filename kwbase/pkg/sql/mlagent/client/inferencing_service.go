@@ -10,18 +10,25 @@ import (
 	"context"
 
 	pb "gitee.com/kwbasedb/kwbase/pkg/sql/mlagent/serverpb"
+	"gitee.com/kwbasedb/kwbase/pkg/util/contextutil"
 )
 
 // KPredict dispatches a kpredict call. The KPrediction service is defined
 // in predict.proto and serves the kwdbml.predict builtin when a model is
 // served via the agent.
-func (ml MLGRPCClient) KPredict(ctx context.Context, req *pb.KPredictRequest) (*pb.KPredictResponse, error) {
+func (ml MLGRPCClient) KPredict(
+	ctx context.Context, req *pb.KPredictRequest,
+) (*pb.KPredictResponse, error) {
 	res, cli, err := ml.newKPredictionServiceClient()
 	if err != nil {
 		return nil, err
 	}
 	defer res.release()
-	c, cancel := context.WithTimeout(ctx, mlClientTimeout)
-	defer cancel()
-	return cli.KPredict(c, req)
+	var resp *pb.KPredictResponse
+	err = contextutil.RunWithTimeout(ctx, "ml inferencing predict", mlClientTimeout, func(ctx context.Context) error {
+		var rpcErr error
+		resp, rpcErr = cli.KPredict(ctx, req)
+		return rpcErr
+	})
+	return resp, err
 }

@@ -33,11 +33,7 @@ func TestMLIsvcStatusRefresh(t *testing.T) {
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(context.TODO())
 
-	tlsConfig, err := s.RPCContext().GetClientTLSConfig()
-	if err != nil {
-		t.Fatal(err)
-	}
-	mls := mlagent.StartMLTestServer(t, mlTestAgentAddress, tlsConfig)
+	mls := mlagent.StartMLTestServer(t, s.RPCContext(), mlTestAgentAddress)
 	defer mls.Stop()
 
 	if _, err := db.Exec(`SET CLUSTER SETTING ml.agent.addr = '` + mlTestAgentAddress + `'`); err != nil {

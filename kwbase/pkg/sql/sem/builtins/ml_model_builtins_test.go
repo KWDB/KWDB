@@ -222,8 +222,7 @@ func doTest(_ *testing.T, _ []mlTestCase) {
 	s, sqlConn, _ := serverutils.StartServer(t, base.TestServerArgs{})
 	defer sqlConn.Close()
 
-	tlsConfig, _ := s.RPCContext().GetClientTLSConfig()
-	mls := mlagent.StartMLTestServer(t, address, tlsConfig)
+	mls := mlagent.StartMLTestServer(t, s.RPCContext(), address)
 
 	defer mls.Stop()
 	defer s.Stopper().Stop(ctx)
@@ -2986,8 +2985,7 @@ func TestMLCache(t *testing.T) {
 			tc := serverutils.StartTestCluster(t, 2, base.TestClusterArgs{})
 			defer tc.Stopper().Stop(context.TODO())
 
-			tlsConfig, _ := tc.Server(0).RPCContext().GetClientTLSConfig()
-			mls := mlagent.StartMLTestServer(t, address, tlsConfig)
+			mls := mlagent.StartMLTestServer(t, tc.Server(0).RPCContext(), address)
 
 			defer mls.Stop()
 

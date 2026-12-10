@@ -22,17 +22,15 @@ package mlagent
 
 import (
 	"context"
-	"crypto/tls"
 	"fmt"
-	"math"
 	"net"
 	"testing"
 
+	"gitee.com/kwbasedb/kwbase/pkg/rpc"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/mlagent/serverpb"
 	"gitee.com/kwbasedb/kwbase/pkg/util/uuid"
 	"github.com/cockroachdb/errors"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials"
 )
 
 const (
@@ -399,13 +397,8 @@ func (s *TestServer) Cleanup(
 }
 
 // StartMLTestServer start ml test server.
-func StartMLTestServer(t testing.TB, address string, tlsConfig *tls.Config) *grpc.Server {
-	opts := []grpc.ServerOption{
-		grpc.MaxRecvMsgSize(math.MaxInt32),
-		grpc.MaxSendMsgSize(math.MaxInt32),
-	}
-	opts = append(opts, grpc.Creds(credentials.NewTLS(tlsConfig)))
-	mls := grpc.NewServer(opts...)
+func StartMLTestServer(t testing.TB, rpcCtx *rpc.Context, address string) *grpc.Server {
+	mls := rpc.NewServer(rpcCtx)
 	go func() {
 		lis, err := net.Listen("tcp", address)
 		if err != nil {

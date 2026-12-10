@@ -48,7 +48,11 @@ func (ml MLGRPCClient) newIsvcServiceClient() (*connectionRes, pb.IsvcServiceCli
 	return conn, pb.NewIsvcServiceClient(conn.conn), nil
 }
 
-func (ml MLGRPCClient) newKPredictionServiceClient() (*connectionRes, pb.KPredictionServiceClient, error) {
+func (ml MLGRPCClient) newKPredictionServiceClient() (
+	*connectionRes,
+	pb.KPredictionServiceClient,
+	error,
+) {
 	conn, err := ml.grpcClient()
 	if err != nil {
 		return nil, nil, err
