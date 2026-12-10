@@ -9316,6 +9316,18 @@ fill_select_clause:
         Fill:       $8.fill(),
       }
     }
+| SELECT select_hint_set opt_all_clause target_list
+     from_clause opt_where_clause GROUP BY expr_list fill_clause
+    {
+      $$.val = &tree.SelectClause{
+        HintSet: $2.hintset(),
+        Exprs: $4.selExprs(),
+        From: $5.from(),
+        Where: tree.NewWhere(tree.AstWhere, $6.expr()),
+        GroupBy: tree.GroupBy($9.exprs()),
+        Fill: $10.fill(),
+      }
+    }
 // %Help: SELECT - retrieve rows from a data source and compute a result
 // %Category: DML
 // %Text:

@@ -51,6 +51,7 @@ import (
 	"gitee.com/kwbasedb/kwbase/pkg/util/timeutil"
 	"gitee.com/kwbasedb/kwbase/pkg/util/tracing"
 	"gitee.com/kwbasedb/kwbase/pkg/util/uuid"
+	circuit "github.com/cockroachdb/circuitbreaker"
 	"github.com/cockroachdb/logtags"
 	"github.com/pkg/errors"
 	"github.com/stretchr/testify/require"
@@ -1708,7 +1709,7 @@ func TestRunHeartbeatSetsHeartbeatStateWhenExitingBeforeFirstHeartbeat(t *testin
 	}
 	remoteAddr := ln.Addr().String()
 
-	c := newConnectionToNodeID(stopper, 1)
+	c := newConnectionToNodeID(nil, stopper, 1, nil)
 
 	redialChan := make(chan struct{})
 	close(redialChan)
@@ -1725,6 +1726,33 @@ func TestRunHeartbeatSetsHeartbeatStateWhenExitingBeforeFirstHeartbeat(t *testin
 		require.Regexp(t, "not yet heartbeated", err)
 	}
 	require.NoError(t, c.grpcConn.Close())
+}
+
+// TestConnectionConnectFailsFastOnHeartbeatError ensures Connect does not return
+// a previously-healthy grpc conn after a later heartbeat failure (the hang that
+// left majority SQL stuck waiting on an isolated replica under iptables DROP).
+func TestConnectionConnectFailsFastOnHeartbeatError(t *testing.T) {
+	defer leaktest.AfterTest(t)()
+
+	stopper := stop.NewStopper()
+	defer stopper.Stop(context.Background())
+
+	clock := hlc.NewClock(hlc.UnixNano, time.Nanosecond)
+	rpcCtx := newTestContext(uuid.MakeV4(), clock, stopper)
+	breaker := rpcCtx.GetBreaker(2, SystemClass)
+	c := newConnectionToNodeID(rpcCtx, stopper, 2, breaker)
+	c.grpcConn = &grpc.ClientConn{} // non-nil placeholder; Connect must not return it
+	close(c.initialHeartbeatDone)
+
+	hbErr := errors.New("heartbeat timed out")
+	hr := heartbeatResult{everSucceeded: true, err: hbErr}
+	c.heartbeatResult.Store(hr)
+	c.noteHeartbeatResult(hr)
+	require.False(t, breaker.Ready(), "post-success heartbeat failure should trip breaker")
+
+	_, err := c.Connect(context.Background())
+	require.Error(t, err)
+	require.Equal(t, circuit.ErrBreakerOpen, errors.Cause(err))
 }
 
 func BenchmarkGRPCDial(b *testing.B) {

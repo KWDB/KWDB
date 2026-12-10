@@ -33,6 +33,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -2609,6 +2610,12 @@ type AggKey struct {
 	Constants []int64
 }
 
+// repeatedAggKey is used to represent column and aggregate type for each aggregate function
+type repeatedAggKey struct {
+	aggType  execinfrapb.AggregatorSpec_Func
+	argument uint32
+}
+
 // PushAggToStatisticReader push Agg to statistic reader
 func (p *PhysicalPlan) PushAggToStatisticReader(
 	exprCtx ExprContext,
@@ -2628,8 +2635,7 @@ func (p *PhysicalPlan) PushAggToStatisticReader(
 
 		scanCols := make([]execinfrapb.TSStatisticReaderSpec_Params, 0)
 		scanAgg := make([]int32, 0)
-		sumMap := make(map[uint32]int)
-		countMap := make(map[uint32]int)
+		repeatedAggMap := make(map[repeatedAggKey]int)
 		// pre render column types
 		inputColTypeArray := make([]*types.T, 0)
 		colIndex := 0
@@ -2646,7 +2652,11 @@ func (p *PhysicalPlan) PushAggToStatisticReader(
 		//      where avg has two members and other functions have one member.
 		renderAggColsMap := make(map[int][]int)
 
-		var addMap = func(key uint32, value int, destMap map[uint32]int) {
+		var addMap = func(typ execinfrapb.AggregatorSpec_Func, arg uint32, value int, destMap map[repeatedAggKey]int) {
+			key := repeatedAggKey{
+				aggType:  typ,
+				argument: arg,
+			}
 			if _, ok := destMap[key]; !ok {
 				destMap[key] = value
 			}
@@ -2666,11 +2676,11 @@ func (p *PhysicalPlan) PushAggToStatisticReader(
 		) error {
 			// prune repeat agg
 			if checkRepeat(&aggMap, params, constArguments, typ) {
-				if typ == execinfrapb.AggregatorSpec_SUM {
-					addRenderAggColsMap(originAggIdx, sumMap[params[0]], renderAggColsMap)
-				} else if typ == execinfrapb.AggregatorSpec_COUNT {
-					addRenderAggColsMap(originAggIdx, countMap[params[0]], renderAggColsMap)
+				k := repeatedAggKey{
+					aggType:  typ,
+					argument: params[0],
 				}
+				addRenderAggColsMap(originAggIdx, repeatedAggMap[k], renderAggColsMap)
 				return nil
 			}
 
@@ -2715,10 +2725,8 @@ func (p *PhysicalPlan) PushAggToStatisticReader(
 				}
 			}
 
-			if typ == execinfrapb.AggregatorSpec_SUM {
-				addMap(params[0], colIndex, sumMap)
-			} else if typ == execinfrapb.AggregatorSpec_COUNT {
-				addMap(params[0], colIndex, countMap)
+			if len(params) != 0 {
+				addMap(typ, params[0], colIndex, repeatedAggMap)
 			}
 			addRenderAggColsMap(originAggIdx, colIndex, renderAggColsMap)
 			colIndex++
@@ -2851,18 +2859,38 @@ func (p *PhysicalPlan) GetRealRightRouters(
 	nodes map[roachpb.NodeID]struct{}, rightRouters []ProcessorIdx, thisNodeID roachpb.NodeID,
 ) ([]ProcessorIdx, ProcessorIdx, bool) {
 	if len(nodes) > 1 && len(rightRouters) == 1 {
+		hasRightRouters := false
 		ps := []ProcessorIdx{}
-		for _, v := range p.Streams {
-			if v.DestProcessor == rightRouters[0] {
-				if _, ok := nodes[p.Processors[v.SourceProcessor].Node]; ok {
-					if p.Processors[v.SourceProcessor].Node != thisNodeID {
-						ps = append(ps, v.SourceProcessor)
-					}
-				}
+		nodeMap := make(map[roachpb.NodeID]struct{})
+		// find all nodes with ts data
+		for _, p := range p.Processors {
+			if p.ExecInTSEngine() {
+				nodeMap[p.Node] = struct{}{}
 			}
 		}
-		ps = append(ps, rightRouters[0])
-		return ps, rightRouters[0], true
+		for idx := len(p.Processors) - 1; idx >= 0; idx-- {
+			if len(nodeMap) == 0 {
+				// all nodes with ts data have been found
+				break
+			}
+
+			// find the last processor with ts data
+			if _, ok := nodeMap[p.Processors[idx].Node]; ok {
+				delete(nodeMap, p.Processors[idx].Node)
+				if rightRouters[0] == ProcessorIdx(idx) {
+					hasRightRouters = true
+				}
+				ps = append(ps, ProcessorIdx(idx))
+			}
+		}
+		sort.Slice(ps, func(i, j int) bool {
+			return ps[i] < ps[j]
+		})
+		oldRouter := rightRouters[0]
+		if hasRightRouters {
+			oldRouter = -1
+		}
+		return ps, oldRouter, true
 	}
 	return rightRouters, -1, false
 }

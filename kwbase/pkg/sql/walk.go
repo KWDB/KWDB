@@ -842,6 +842,12 @@ func (v *planVisitor) visitInternal(plan planNode, name string) {
 	case *explainVecNode:
 		n.plan = v.visit(n.plan)
 
+	case *tsFillNode:
+		if v.observer.attr != nil {
+			v.observer.attr(name, "method", tree.GetFillTypeString(tree.FillType(n.Info.Method)))
+			v.observer.attr(name, "partition", fmt.Sprint(n.Info.PartitionCols))
+		}
+		n.source = v.visit(n.source)
 	case *ordinalityNode:
 		n.source = v.visit(n.source)
 
@@ -1153,6 +1159,7 @@ var planNodeNames = map[reflect.Type]string{
 	reflect.TypeOf(&lookupJoinNode{}):           "lookup-join",
 	reflect.TypeOf(&max1RowNode{}):              "max1row",
 	reflect.TypeOf(&operateDataNode{}):          "clear or compress data",
+	reflect.TypeOf(&tsFillNode{}):               "tsfill",
 	reflect.TypeOf(&ordinalityNode{}):           "ordinality",
 	reflect.TypeOf(&projectSetNode{}):           "project set",
 	reflect.TypeOf(&pauseScheduleNode{}):        "pause schedule",

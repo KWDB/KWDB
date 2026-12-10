@@ -190,6 +190,12 @@ func (p *Parser) parseOneWithDepth(depth int, sql string) (Statement, error) {
 	if err != nil {
 		return Statement{}, err
 	}
+	// An input that holds no statement at all is a user input error rather
+	// than an internal one, so report it as a syntax error instead of an
+	// assertion failure (which surfaces as XX000 plus a stack trace).
+	if len(stmts) == 0 {
+		return Statement{}, pgerror.New(pgcode.Syntax, "empty SQL statement")
+	}
 	if len(stmts) != 1 {
 		return Statement{}, errors.AssertionFailedf("expected 1 statement, but found %d", len(stmts))
 	}

@@ -1,6 +1,6 @@
 ---diff
-SET CLUSTER SETTING ts.rows_per_block.max_limit=100;
 SET CLUSTER SETTING ts.rows_per_block.min_limit=100;
+SET CLUSTER SETTING ts.rows_per_block.max_limit=100;
 drop database test7 CASCADE;
 create ts database test7;
 create table test7.t1_1(ts timestamp not null, value1 int,deviceid int,station_id int) tags (id1 int not null,id2 int) PRIMARY TAGS (id1);
@@ -481,5 +481,16 @@ INSERT INTO test_select_diff5.t1 VALUES('2024-6-3 19:00:00',29,187,252,338,249.8
 INSERT INTO test_select_diff5.t1 VALUES('2024-6-3 22:00:00',30,107,452,938,49.8,9.657,false,'2020-1-1 12:00:00.000','\0\0中文te@@~eng TE./。\0\\0\0' ,'\0\0中文te@@~eng TE./。\0\\0\0' ,'\0\0中文te@@~eng TE./。\0\\0\0' ,'\'  ,'\0\0中文te@@~eng TE./。\0\\0\0' ,'\'  ,'\0\0中文te@@~eng TE./。\0\\0\0' ,'\0\0中文te@@~eng TE./。\0\\0\0' ,'\0\0中文te@@~eng TE./。\0\\0\0' ,'\0\0中文te@@~eng TE./。\0\\0\0' ,'\0\0中文te@@~eng TE./。\0\\0\0' ,' '  ,'中文te@@~eng TE./' ,'\0\0中文te@@~eng TE./。\0\\0\0' ,'\0\0中文te@@~eng TE./。\0\\0\0' ,2,0,0,0,0,false,'\0\0中文te@@~eng TE./。\0\\0\0' ,'test数据库语法查询测试！！！@TEST2-8',' ','中文te@@~eng TE./。' ,'\0\0中文te@@~eng TE./。\0\\0\0' ,'\0\0中文te@@~eng TE./。\0\\0\0' ,'\ ' ,'test数据库语法查询测试！！！@TEST2-14','\'  ,'test数据库语法查询测试！！！@TEST2-16');
 select avg(LE) from (select diff(e1) over (partition by code1,code8,code14,code16 order by k_timestamp) as LE from test_select_diff5.t1) group by LE having le>=0 order by LE;
 
+-- https://10.110.105.65/kaiwuDB-Developer/KaiwuDB/issues/1511
+CREATE TS DATABASE IF NOT EXISTS crmin;
+CREATE TABLE crmin.public.t (ts TIMESTAMP NOT NULL, v DOUBLE) TAGS (dev VARCHAR(8) NOT NULL) PRIMARY TAGS(dev);
+	-- 2. 只插 2 行（同一分区 dev='a'）
+INSERT INTO crmin.public.t VALUES ('2024-01-01 00:00:00', 1.0, 'a'), ('2024-01-01 00:10:00', 2.0, 'a');
+	-- 3. 触发查询（预期 2 行，实际 1 行）unsupported conditions found
+SELECT ts, diff(v) OVER (PARTITION BY dev ORDER BY ts) AS d FROM crmin.public.t ORDER BY ts;
+SELECT count(*) FROM (SELECT diff(v) OVER (PARTITION BY dev ORDER BY ts) FROM crmin.public.t) x;
+
 use defaultdb;
+SET CLUSTER SETTING ts.rows_per_block.min_limit=default;
+SET CLUSTER SETTING ts.rows_per_block.max_limit=default;
 DROP DATABASE test_select_diff5 cascade;

@@ -159,6 +159,7 @@ message ProcessorCoreUnion {
 
   optional cdcpb.PipeWatermarkSpec PipeWatermark = 51;
 
+  optional TSFillSpec tsfill = 53;
   reserved 6, 12;
 }
 

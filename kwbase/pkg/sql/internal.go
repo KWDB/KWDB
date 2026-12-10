@@ -456,6 +456,9 @@ func applyOverrides(o sqlbase.InternalExecutorSessionDataOverride, sd *sessionda
 	if o.SearchPath != nil {
 		sd.SearchPath = *o.SearchPath
 	}
+	if o.DistSQLMode != nil {
+		sd.DistSQLMode = *o.DistSQLMode
+	}
 }
 
 func (ie *InternalExecutor) maybeRootSessionDataOverride(

@@ -65,6 +65,7 @@ const (
 	csvOptionLimitMemory = "limit_memory"
 	csvOptionAutoShrink  = "auto_shrink"
 	csvOptionCharset     = "charset"
+	csvOptionTimeZone    = "timezone"
 	optionWriteWAL       = "writewal"
 )
 
@@ -83,6 +84,7 @@ var importOptionExpectValues = map[string]sql.KVStringOptValidate{
 	csvOptionLimitMemory: sql.KVStringOptRequireValue,
 	csvOptionAutoShrink:  sql.KVStringOptRequireNoValue,
 	csvOptionCharset:     sql.KVStringOptRequireValue,
+	csvOptionTimeZone:    sql.KVStringOptRequireValue,
 	optionWriteWAL:       sql.KVStringOptRequireNoValue,
 }
 
@@ -332,6 +334,10 @@ func importPlanHook(
 
 			}
 		}
+
+		if !timeSeriesImport && fileFormat.Csv.TimeZone != "UTC" {
+			return errors.Errorf("The 'TIMEZONE' parameter is not supported in relational import")
+		}
 		// 6.Get import job description.
 		var jobDesc string
 		jobDesc, err = importJobDescription(p, importStmt, files, opts)
@@ -547,6 +553,16 @@ func getOptsParas(fileFormat string, opts map[string]string) (roachpb.IOFileForm
 		} else {
 			return ioFileFormat, pgerror.Wrap(errors.New("charset value must be 'UTF-8''GBK''GB18030''BIG5'"),
 				pgcode.InvalidParameterValue, "invalid charset value")
+		}
+	}
+	// Set the import CSV timezone from options
+	ioFileFormat.Csv.TimeZone = "UTC"
+	if override, ok := opts[csvOptionTimeZone]; ok {
+		if _, has := types.CsvOptionTimeZone[override]; has {
+			ioFileFormat.Csv.TimeZone = override
+		} else {
+			return ioFileFormat, pgerror.Wrap(errors.New("TimeZone value must be 'UTC''CST'"),
+				pgcode.InvalidParameterValue, "invalid time zone value")
 		}
 	}
 	_, ioFileFormat.Csv.AutoShrink = opts[csvOptionAutoShrink]

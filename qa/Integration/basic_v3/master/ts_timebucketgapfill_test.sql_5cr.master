@@ -214,6 +214,20 @@ INSERT 1
   1970-01-01 00:00:09+00:00 | NULL
   1970-01-01 00:00:10+00:00 |          10
 (10 rows)
+> select time_bucket_gapfill(k_timestamp,1) as ts, interpolate(max(e3), NULL) from t1 group by 1 order by ts limit 10;
+             ts             | interpolate
+----------------------------+--------------
+  1970-01-01 00:00:01+00:00 |           1
+  1970-01-01 00:00:02+00:00 | NULL
+  1970-01-01 00:00:03+00:00 | NULL
+  1970-01-01 00:00:04+00:00 | NULL
+  1970-01-01 00:00:05+00:00 | NULL
+  1970-01-01 00:00:06+00:00 | NULL
+  1970-01-01 00:00:07+00:00 | NULL
+  1970-01-01 00:00:08+00:00 | NULL
+  1970-01-01 00:00:09+00:00 | NULL
+  1970-01-01 00:00:10+00:00 |          10
+(10 rows)
 > drop database db1;
 DROP DATABASE
 > create ts database t1;
@@ -470,6 +484,11 @@ INSERT 1
   2022-11-04 20:10:00+00:00 |             20.999 |      20.999
 (10 rows)
 > select time_bucket_gapfill(k_timestamp,9999999),round(interpolate(avg(e6),null),3) from t1.d1 group by time_bucket_gapfill(k_timestamp,9999999) order by time_bucket_gapfill(k_timestamp,9999999);
+     time_bucket_gapfill    |  round
+----------------------------+----------
+  2022-09-28 20:27:00+00:00 | 195.399
+(1 row)
+> select time_bucket_gapfill(k_timestamp,9999999),round(interpolate(avg(e6),null),3) from t1.d1 group by 1 order by time_bucket_gapfill(k_timestamp,9999999);
      time_bucket_gapfill    |  round
 ----------------------------+----------
   2022-09-28 20:27:00+00:00 | 195.399
@@ -1281,7 +1300,7 @@ SQLSTATE: 22023
 ERROR: time_bucket_gapfill(): could not parse "@ s" as type interval: interval: missing unit at position 0: "@ s"
 SQLSTATE: 22007
 > select time_bucket_gapfill(k_timestamp,@#%) as tb from test_select_timebucket_gapfill.tb group by tb order by tb limit 10;
-ERROR: at or near "#": syntax error
+ERROR: at or near "#" with offset 40: syntax error
 SQLSTATE: 42601
 DETAIL: source SQL:
 select time_bucket_gapfill(k_timestamp,@#%) as tb from test_select_timebucket_gapfill.tb group by tb order by tb limit 10
@@ -1318,7 +1337,7 @@ SQLSTATE: 22023
 ERROR: time_bucket_gapfill(): invalid input interval time
 SQLSTATE: 22023
 > select time_bucket_gapfill(,'10s') as tb from test_select_timebucket_gapfill.tb group by tb order by tb limit 10;
-ERROR: at or near ",": syntax error
+ERROR: at or near "," with offset 27: syntax error
 SQLSTATE: 42601
 DETAIL: source SQL:
 select time_bucket_gapfill(,'10s') as tb from test_select_timebucket_gapfill.tb group by tb order by tb limit 10
@@ -1328,7 +1347,7 @@ HINT: try \hf time_bucket_gapfill
 ERROR: unknown signature: time_bucket_gapfill_internal(STRING)
 SQLSTATE: 42883
 > select time_bucket_gapfill(k_timestamp,) as tb from test_select_timebucket_gapfill.tb group by tb order by tb limit 10;
-ERROR: at or near ")": syntax error
+ERROR: at or near ")" with offset 39: syntax error
 SQLSTATE: 42601
 DETAIL: source SQL:
 select time_bucket_gapfill(k_timestamp,) as tb from test_select_timebucket_gapfill.tb group by tb order by tb limit 10

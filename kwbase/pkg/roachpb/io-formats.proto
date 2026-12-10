@@ -55,6 +55,7 @@ message CSVOptions {
   optional bool autoShrink = 8 [(gogoproto.nullable) = false];
   optional string charset = 9 [(gogoproto.nullable) = false];
   optional int64 limitMemory = 10 [(gogoproto.nullable) = false];
+  optional string timeZone = 11 [(gogoproto.nullable) = false];
 }
 
 // MySQLOutfileOptions describe the format of mysql's outfile.

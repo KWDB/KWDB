@@ -60,7 +60,17 @@ func (mb *mutationBuilder) buildProcCommandForTriggers(
 			" it is already used by statement which invoked this trigger.", string(mb.tab.Name()))))
 	}
 
+	// Save the bit before setting it. Reading afterwards would always see true
+	// and the flag would leak into later statements in the same build.
+	wasInsideTrigger := mb.b.insideObjectDef.HasFlags(InsideTriggerDef)
 	mb.b.insideObjectDef.SetFlags(InsideTriggerDef)
+	defer func() {
+		if wasInsideTrigger {
+			mb.b.insideObjectDef.SetFlags(InsideTriggerDef)
+		} else {
+			mb.b.insideObjectDef.ClearFlags(InsideTriggerDef)
+		}
+	}()
 	// store table meta in current building phase
 	TriggerTableCols := make([]opt.ColumnMeta, 0)
 	pTyp := make(tree.PlaceholderTypes, 0)

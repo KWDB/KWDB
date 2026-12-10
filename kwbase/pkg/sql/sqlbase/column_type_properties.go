@@ -185,6 +185,77 @@ func LimitValueWidth(typ *types.T, inVal tree.Datum, name *string) (outVal tree.
 	return inVal, nil
 }
 
+// ConvertTSFillConstant converts a previously evaluated constant for a FILL
+// target column without narrowing types or truncating strings and bytes.
+// Incompatible types or conversion failures return (tree.DNull, false).
+// Expression evaluation errors are handled by the caller.
+func ConvertTSFillConstant(
+	ctx *tree.EvalContext, source *types.T, value tree.Datum, target *types.T,
+) (tree.Datum, bool) {
+	if value == tree.DNull {
+		return tree.DNull, false
+	}
+	sf, tf := source.Family(), target.Family()
+	allowed := false
+	switch tf {
+	case types.BoolFamily:
+		allowed = sf == types.BoolFamily
+	case types.IntFamily:
+		allowed = sf == types.IntFamily && source.Width() <= target.Width()
+	case types.FloatFamily:
+		allowed = sf == types.IntFamily ||
+			sf == types.FloatFamily && source.Width() <= target.Width() ||
+			sf == types.DecimalFamily && target.Width() == 64
+	case types.DecimalFamily:
+		allowed = sf == types.IntFamily || sf == types.FloatFamily || sf == types.DecimalFamily
+	case types.StringFamily:
+		allowed = sf == types.BoolFamily || sf == types.IntFamily || sf == types.FloatFamily ||
+			sf == types.DecimalFamily || sf == types.StringFamily
+	case types.BytesFamily:
+		allowed = sf == types.BytesFamily || sf == types.StringFamily
+	case types.TimestampFamily, types.TimestampTZFamily:
+		allowed = sf == tf
+	}
+	if !allowed {
+		return tree.DNull, false
+	}
+	// Cast to an unlimited string/bytes type first: bounded SQL casts are allowed
+	// to truncate, whereas FILL must leave an oversized target NULL.
+	castType := target
+	if tf == types.StringFamily {
+		castType = types.String
+	}
+	if tf == types.BytesFamily {
+		castType = types.Bytes
+	}
+	converted, err := tree.PerformCast(ctx, value, castType)
+	if err != nil {
+		return tree.DNull, false
+	}
+	if target.Width() > 0 {
+		if v, ok := converted.(*tree.DString); ok {
+			length := utf8.RuneCountInString(string(*v))
+			// Time-series CHAR/VARCHAR widths count UTF-8 bytes; NCHAR/NVARCHAR
+			// count code points. Generic SQL width checks only count code points.
+			if target.Oid() == oid.T_bpchar || target.Oid() == oid.T_varchar {
+				length = len(string(*v))
+			}
+			if length > int(target.Width()) {
+				return tree.DNull, false
+			}
+		}
+		if v, ok := converted.(*tree.DBytes); ok && len(*v) > int(target.Width()) {
+			return tree.DNull, false
+		}
+	}
+	name := "FILL"
+	converted, err = LimitValueWidth(target, converted, &name)
+	if err != nil {
+		return tree.DNull, false
+	}
+	return converted, true
+}
+
 // CheckDatumTypeFitsColumnType verifies that a given scalar value
 // type is valid to be stored in a column of the given column type.
 //

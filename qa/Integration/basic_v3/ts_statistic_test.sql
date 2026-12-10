@@ -474,6 +474,21 @@ ALTER TABLE t7 INJECT STATISTICS '[
   }]';
 show sort_histogram for table t7;
 
+
+CREATE TABLE sw_min (
+                        k_timestamp TIMESTAMPTZ NOT NULL,
+                        col_nchar   NCHAR(10)   NULL
+) TAGS (
+    tag_int INT4 NOT NULL
+) PRIMARY TAGS (tag_int);
+CREATE STATISTICS s_empty FROM sw_min;
+INSERT INTO sw_min VALUES ('2024-01-01 00:00:00', 'x',  1);
+INSERT INTO sw_min VALUES ('2024-01-01 00:01:00', NULL, 1);
+INSERT INTO sw_min VALUES ('2024-01-01 00:02:00', NULL, 1);
+CREATE STATISTICS s_min ON col_nchar FROM sw_min;
+SELECT count(*) FROM sw_min GROUP BY state_window(col_nchar);
+DELETE FROM system.table_statistics WHERE name = 's_empty' or name = 's_min';
+
 set timezone = 0;
 use default;
 drop database test cascade;

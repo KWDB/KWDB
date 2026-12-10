@@ -261,6 +261,7 @@ type Factory interface {
 	// ConstructOrdinality returns a node that appends an ordinality column to
 	// each row in the input node.
 	ConstructOrdinality(input Node, colName string) (Node, error)
+	ConstructTSFill(input Node, info TSFillInfo) (Node, error)
 
 	// ConstructIndexJoin returns a node that performs an index join. The input
 	// contains the primary key (on the columns identified as keyCols).
@@ -817,6 +818,31 @@ type WindowInfo struct {
 
 	// Ordering is the set of input columns to order on.
 	Ordering sqlbase.ColumnOrdering
+}
+
+// TSFillInfo maps logical column identities to input ordinals.
+type TSFillInfo struct {
+	// UntypedInteger is set when CONSTANT uses an unsized integer literal.
+	// The planner then picks the smallest source integer width that can hold it.
+	UntypedInteger bool
+	// PartitionCols are input ordinals that identify a fill partition.
+	PartitionCols []uint32
+	// HasTimeCol reports whether TimeCol is a valid input ordinal.
+	HasTimeCol bool
+	// TimeCol is the input ordinal of the time axis.
+	TimeCol uint32
+	// Columns are the input ordinals of values to fill. Each one appends an
+	// output column.
+	Columns []uint32
+	// Method is a tree.FillType value.
+	Method int
+	// BeforeRangeMillis and AfterRangeMillis bound directional candidate
+	// lookup. Zero means unbounded.
+	BeforeRangeMillis, AfterRangeMillis int64
+	// Aggregate is set when FILL runs after GROUP BY.
+	Aggregate bool
+	// Constant is the typed CONSTANT expression, or nil for other methods.
+	Constant tree.TypedExpr
 }
 
 // ExplainEnvData represents the data that's going to be displayed in EXPLAIN (env).

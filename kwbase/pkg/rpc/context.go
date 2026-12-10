@@ -35,6 +35,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unsafe"
 
 	"gitee.com/kwbasedb/kwbase/pkg/base"
 	"gitee.com/kwbasedb/kwbase/pkg/roachpb"
@@ -300,6 +301,7 @@ func NewServerWithInterceptor(
 		nodeID:                                &ctx.NodeID,
 		settings:                              ctx.settings,
 		testingAllowNamedRPCToAnonymousServer: ctx.TestingAllowNamedRPCToAnonymousServer,
+		onHandlePing:                          ctx.OnIncomingPing,
 	})
 	return s
 }
@@ -336,27 +338,69 @@ type Connection struct {
 	// the lifetime of a Connection object.
 	remoteNodeID roachpb.NodeID
 
+	// breaker is the shared per-peer circuit breaker (nil for anonymous dials).
+	// Heartbeat failures trip it; Connect/Health consult it for fail-fast.
+	breaker *circuit.Breaker
+
+	// rpcCtx is the parent Context (may be nil in unit tests). Used to record
+	// short-lived peer-unhealthy marks so half-open dials do not wait a full
+	// heartbeat timeout on a peer that just failed.
+	rpcCtx *Context
+
 	initOnce sync.Once
 }
 
-func newConnectionToNodeID(stopper *stop.Stopper, remoteNodeID roachpb.NodeID) *Connection {
+func newConnectionToNodeID(
+	rpcCtx *Context, stopper *stop.Stopper, remoteNodeID roachpb.NodeID, breaker *circuit.Breaker,
+) *Connection {
 	c := &Connection{
 		initialHeartbeatDone: make(chan struct{}),
 		stopper:              stopper,
 		remoteNodeID:         remoteNodeID,
+		breaker:              breaker,
+		rpcCtx:               rpcCtx,
 	}
 	c.heartbeatResult.Store(heartbeatResult{err: ErrNotHeartbeated})
 	return c
 }
 
 // Connect returns the underlying grpc.ClientConn after it has been validated,
-// or an error if dialing or validation fails.
+// or an error if dialing or validation fails. Prefer the circuit breaker when
+// tripped so DistSender/Raft do not wait on a dead peer's heartbeat timeout.
 func (c *Connection) Connect(ctx context.Context) (*grpc.ClientConn, error) {
+	return c.connect(ctx, true /* checkBreaker */)
+}
+
+// ConnectNoBreaker is like Connect but ignores a tripped circuit breaker.
+// Used by nodedialer.DialNoBreaker when the caller believes the peer is up.
+func (c *Connection) ConnectNoBreaker(ctx context.Context) (*grpc.ClientConn, error) {
+	return c.connect(ctx, false /* checkBreaker */)
+}
+
+func (c *Connection) connect(ctx context.Context, checkBreaker bool) (*grpc.ClientConn, error) {
 	if c.dialErr != nil {
 		return nil, c.dialErr
 	}
+	if checkBreaker {
+		if err := c.breakerOpenErr(); err != nil {
+			return nil, err
+		}
+		// Half-open Ready() would otherwise let us block on a full heartbeat to a
+		// peer that just failed. Snap-fail while the short unhealthy mark holds.
+		if err := c.recentPeerUnhealthyErr(); err != nil {
+			return nil, err
+		}
+	}
 
-	// Wait for initial heartbeat.
+	// If the initial heartbeat already finished, return immediately from the
+	// latest result (including a failed heartbeat). Do not hand out a conn that
+	// is known-unhealthy — that was the majority-side hang under DROP.
+	select {
+	case <-c.initialHeartbeatDone:
+		return c.validatedConn(checkBreaker)
+	default:
+	}
+
 	select {
 	case <-c.initialHeartbeatDone:
 	case <-c.stopper.ShouldStop():
@@ -364,21 +408,83 @@ func (c *Connection) Connect(ctx context.Context) (*grpc.ClientConn, error) {
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+	return c.validatedConn(checkBreaker)
+}
 
-	// If connection is invalid, return latest heartbeat error.
+func (c *Connection) recentPeerUnhealthyErr() error {
+	if c.rpcCtx == nil || c.remoteNodeID == 0 {
+		return nil
+	}
+	return c.rpcCtx.peerUnhealthyErr(c.remoteNodeID)
+}
+
+func (c *Connection) validatedConn(checkBreaker bool) (*grpc.ClientConn, error) {
+	if checkBreaker {
+		if err := c.breakerOpenErr(); err != nil {
+			return nil, err
+		}
+	}
 	h := c.heartbeatResult.Load().(heartbeatResult)
-	if !h.everSucceeded {
-		// If we've never succeeded, h.err will be ErrNotHeartbeated.
-		return nil, netutil.NewInitialHeartBeatFailedError(h.err)
+	if h.err != nil {
+		if !h.everSucceeded {
+			return nil, netutil.NewInitialHeartBeatFailedError(h.err)
+		}
+		return nil, h.err
 	}
 	return c.grpcConn, nil
 }
 
+func (c *Connection) breakerOpenErr() error {
+	if c.breaker == nil || c.breaker.Ready() {
+		return nil
+	}
+	return errors.Wrapf(circuit.ErrBreakerOpen, "rpc to n%d", c.remoteNodeID)
+}
+
+// noteHeartbeatResult updates the shared breaker from a heartbeat outcome.
+func (c *Connection) noteHeartbeatResult(hr heartbeatResult) {
+	if hr.err != nil {
+		if hr.err == ErrNotHeartbeated {
+			return
+		}
+		// Mark peer unhealthy for both initial and post-success failures so a
+		// half-open redial does not block Connect for a full heartbeat timeout.
+		if c.rpcCtx != nil {
+			c.rpcCtx.markPeerUnhealthy(c.remoteNodeID)
+		}
+		if c.breaker == nil {
+			return
+		}
+		// Only trip after we have been healthy. Initial connect failures are
+		// reported through Dial → failDial (and DialNoBreaker must not trip).
+		if !hr.everSucceeded {
+			return
+		}
+		if !c.breaker.Ready() {
+			return
+		}
+		c.breaker.Fail(hr.err)
+		return
+	}
+	if c.rpcCtx != nil {
+		c.rpcCtx.clearPeerUnhealthy(c.remoteNodeID)
+	}
+	if c.breaker != nil {
+		c.breaker.Success()
+	}
+}
+
 // Health returns an error indicating the success or failure of the
 // connection's latest heartbeat. Returns ErrNotHeartbeated if the
-// first heartbeat has not completed.
+// first heartbeat has not completed. Prefer the heartbeat error when
+// present so callers see the underlying failure; otherwise surface a
+// tripped breaker (e.g. right after Fail before the next store).
 func (c *Connection) Health() error {
-	return c.heartbeatResult.Load().(heartbeatResult).err
+	h := c.heartbeatResult.Load().(heartbeatResult)
+	if h.err != nil {
+		return h.err
+	}
+	return c.breakerOpenErr()
 }
 
 // Context contains the fields required by the rpc framework.
@@ -395,6 +501,29 @@ type Context struct {
 	heartbeatInterval time.Duration
 	heartbeatTimeout  time.Duration
 	HeartbeatCB       func()
+
+	// NeedsDialback, when true, causes outgoing PingRequests to set
+	// NeedsDialback so the peer verifies reverse connectivity. Set on KV
+	// node Contexts; leave false for SQL/CLI clients.
+	NeedsDialback bool
+
+	// OnIncomingPing is invoked by HeartbeatService.Ping after standard
+	// checks. Server wiring uses this for VerifyDialback.
+	OnIncomingPing func(context.Context, *PingRequest, *PingResponse) error
+
+	// dialbackMu caches recent VerifyDialback reverse-probe failures.
+	dialbackMu dialbackMu
+
+	// connBreakers are shared with nodedialer: heartbeat failures trip them so
+	// Dial/Connect/Raft SendAsync fail-fast toward an unreachable peer.
+	connBreakers [NumConnectionClasses]syncutil.IntMap // map[NodeID]*circuit.Breaker
+
+	// peerUnhealthyMu remembers recent outbound failures per node so half-open
+	// breaker probes do not block Connect on a full heartbeat timeout.
+	peerUnhealthyMu struct {
+		syncutil.Mutex
+		until map[roachpb.NodeID]time.Time
+	}
 
 	rpcCompression bool
 
@@ -989,7 +1118,11 @@ func (ctx *Context) grpcDialNodeInternal(
 	thisConnKeys := []connKey{{target, remoteNodeID, class}}
 	value, ok := ctx.conns.Load(thisConnKeys[0])
 	if !ok {
-		value, _ = ctx.conns.LoadOrStore(thisConnKeys[0], newConnectionToNodeID(ctx.Stopper, remoteNodeID))
+		var breaker *circuit.Breaker
+		if remoteNodeID != 0 {
+			breaker = ctx.GetBreaker(remoteNodeID, class)
+		}
+		value, _ = ctx.conns.LoadOrStore(thisConnKeys[0], newConnectionToNodeID(ctx, ctx.Stopper, remoteNodeID, breaker))
 		if remoteNodeID != 0 {
 			// If the first connection established at a target address is
 			// for a specific node ID, then we want to reuse that connection
@@ -1052,6 +1185,71 @@ func (ctx *Context) NewBreaker(name string) *circuit.Breaker {
 	return newBreaker(ctx.masterCtx, name, &ctx.breakerClock)
 }
 
+// GetBreaker returns the shared circuit breaker for connections to nodeID on
+// class. Heartbeat failures and nodedialer dial failures both trip this
+// breaker so outbound RPC paths fail-fast together.
+func (ctx *Context) GetBreaker(nodeID roachpb.NodeID, class ConnectionClass) *circuit.Breaker {
+	if nodeID == 0 {
+		return nil
+	}
+	breakers := &ctx.connBreakers[class]
+	if value, ok := breakers.Load(int64(nodeID)); ok {
+		return (*circuit.Breaker)(value)
+	}
+	name := fmt.Sprintf("rpc %v [n%d/c%d]", ctx.Config.Addr, nodeID, class)
+	created := ctx.NewBreaker(name)
+	value, _ := breakers.LoadOrStore(int64(nodeID), unsafe.Pointer(created))
+	return (*circuit.Breaker)(value)
+}
+
+// peerUnhealthyTTL bounds how long Connect snap-fails after an outbound failure
+// while the circuit breaker is half-open.
+const peerUnhealthyTTL = 5 * time.Second
+
+// MarkPeerUnhealthy records that outbound RPC to nodeID recently failed so
+// Connect can fail-fast during circuit-breaker half-open probes.
+func (ctx *Context) MarkPeerUnhealthy(nodeID roachpb.NodeID) {
+	ctx.markPeerUnhealthy(nodeID)
+}
+
+func (ctx *Context) markPeerUnhealthy(nodeID roachpb.NodeID) {
+	if ctx == nil || nodeID == 0 {
+		return
+	}
+	ctx.peerUnhealthyMu.Lock()
+	defer ctx.peerUnhealthyMu.Unlock()
+	if ctx.peerUnhealthyMu.until == nil {
+		ctx.peerUnhealthyMu.until = make(map[roachpb.NodeID]time.Time)
+	}
+	ctx.peerUnhealthyMu.until[nodeID] = timeutil.Now().Add(peerUnhealthyTTL)
+}
+
+func (ctx *Context) clearPeerUnhealthy(nodeID roachpb.NodeID) {
+	if ctx == nil || nodeID == 0 {
+		return
+	}
+	ctx.peerUnhealthyMu.Lock()
+	defer ctx.peerUnhealthyMu.Unlock()
+	delete(ctx.peerUnhealthyMu.until, nodeID)
+}
+
+func (ctx *Context) peerUnhealthyErr(nodeID roachpb.NodeID) error {
+	if ctx == nil || nodeID == 0 {
+		return nil
+	}
+	ctx.peerUnhealthyMu.Lock()
+	defer ctx.peerUnhealthyMu.Unlock()
+	until, ok := ctx.peerUnhealthyMu.until[nodeID]
+	if !ok {
+		return nil
+	}
+	if timeutil.Now().After(until) {
+		delete(ctx.peerUnhealthyMu.until, nodeID)
+		return nil
+	}
+	return errors.Wrapf(circuit.ErrBreakerOpen, "rpc to n%d recently unhealthy", nodeID)
+}
+
 // ErrNotHeartbeated is returned by ConnHealth when we have not yet performed
 // the first heartbeat.
 var ErrNotHeartbeated = errors.New("not yet heartbeated")
@@ -1059,6 +1257,22 @@ var ErrNotHeartbeated = errors.New("not yet heartbeated")
 // ErrNoConnection is returned by ConnHealth when no connection exists to
 // the node.
 var ErrNoConnection = errors.New("no connection found")
+
+func (ctx *Context) dialbackTypeForPing(conn *Connection) PingRequest_DialbackType {
+	if !ctx.NeedsDialback {
+		return PingRequest_NONE
+	}
+	if ctx.settings == nil || !useDialback.Get(&ctx.settings.SV) {
+		return PingRequest_NONE
+	}
+	// First heartbeat on a conn is BLOCKING; later ones are NON_BLOCKING so a
+	// partitioned peer cannot stall every ping on a reverse dial timeout.
+	h := conn.heartbeatResult.Load().(heartbeatResult)
+	if !h.everSucceeded {
+		return PingRequest_BLOCKING
+	}
+	return PingRequest_NON_BLOCKING
+}
 
 func (ctx *Context) runHeartbeat(
 	conn *Connection, target string, redialChan <-chan struct{},
@@ -1105,11 +1319,19 @@ func (ctx *Context) runHeartbeat(
 		if err := ctx.Stopper.RunTaskWithErr(ctx.masterCtx, "rpc heartbeat", func(goCtx context.Context) error {
 			// We re-mint the PingRequest to pick up any asynchronous update to clusterID.
 			clusterID := ctx.ClusterID.Get()
+			// Prefer AdvertiseAddr so dialback peers reverse-dial the address others
+			// use in gossip (critical on multi-loopback 127.0.0.x setups).
+			originAddr := ctx.AdvertiseAddr
+			if originAddr == "" {
+				originAddr = ctx.Addr
+			}
 			request := &PingRequest{
-				Addr:           ctx.Addr,
+				Addr:           originAddr,
 				MaxOffsetNanos: maxOffsetNanos,
 				ClusterID:      &clusterID,
 				NodeID:         conn.remoteNodeID,
+				OriginNodeID:   ctx.NodeID.Get(),
+				NeedsDialback:  ctx.dialbackTypeForPing(conn),
 				ServerVersion:  ctx.settings.Version.BinaryVersion(),
 			}
 
@@ -1182,6 +1404,7 @@ func (ctx *Context) runHeartbeat(
 			}
 			state = updateHeartbeatState(&ctx.metrics, state, hr.state())
 			conn.heartbeatResult.Store(hr)
+			conn.noteHeartbeatResult(hr)
 			setInitialHeartbeatDone()
 			return nil
 		}); err != nil {

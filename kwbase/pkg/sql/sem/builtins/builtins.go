@@ -429,10 +429,8 @@ var builtins = map[string]builtinDefinition{
 					return nil, pgerror.Newf(pgcode.ArraySubscript,
 						"bit index %d out of valid range (0..%d)", index, 8*len(byteString)-1)
 				}
-				// To extract a bit at the given index, we have to determine the
-				// position within byte array, i.e. index/8 after that checked
-				// the bit at residual index.
-				if byteString[index/8]&(byte(1)<<(8-1-byte(index)%8)) != 0 {
+				// BYTEA numbers bits from the least significant bit of each byte.
+				if byteString[index/8]&(byte(1)<<(index%8)) != 0 {
 					return tree.NewDInt(tree.DInt(1)), nil
 				}
 				return tree.NewDInt(tree.DInt(0)), nil
@@ -490,13 +488,9 @@ var builtins = map[string]builtinDefinition{
 					return nil, pgerror.Newf(pgcode.ArraySubscript,
 						"bit index %d out of valid range (0..%d)", index, 8*len(byteString)-1)
 				}
-				// To update a bit at the given index, we have to determine the
-				// position within byte array, i.e. index/8 after that checked
-				// the bit at residual index.
-				// Forcefully making bit at the index to 0.
-				byteString[index/8] &= ^(byte(1) << (8 - 1 - byte(index)%8))
-				// Updating value at the index to toSet.
-				byteString[index/8] |= byte(toSet) << (8 - 1 - byte(index)%8)
+				shift := index % 8
+				byteString[index/8] &^= byte(1) << shift
+				byteString[index/8] |= byte(toSet) << shift
 				return tree.NewDBytes(tree.DBytes(byteString)), nil
 			},
 			Info:       "Updates a bit at given index in the byte array.",
@@ -2281,6 +2275,67 @@ CockroachDB supports the following flags:
 			},
 			Info: "From `input`, extracts and formats the time as identified in `extract_format` " +
 				"using standard `strftime` notation (though not all formatting is supported).",
+			Volatility: tree.VolatilityImmutable,
+		},
+	),
+
+	"to_char": makeBuiltin(
+		tree.FunctionProperties{
+			Category: categoryDateAndTime,
+		},
+		tree.Overload{
+			Types:      tree.ArgTypes{{"input", types.Timestamp}, {"format", types.String}},
+			ReturnType: tree.FixedReturnType(types.String),
+			Fn: func(ctx *tree.EvalContext, args tree.Datums) (tree.Datum, error) {
+				tsVal := args[0].(*tree.DTimestamp).Time
+				fmtStr := string(tree.MustBeDString(args[1]))
+				out, err := tree.ToCharPgFormat(tsVal, ctx.GetLocation(), fmtStr)
+				if err != nil {
+					return nil, err
+				}
+				return tree.NewDString(out), nil
+			},
+			Info: "From `input`, extracts and formats the time as identified in `format` " +
+				"Supports YYYY,MM,DD,HH24,HH12,MI,SS,MS,US,NS," +
+				"MONTH/Month/month, MON/Mon/mon, DAY/Day/day, DY/Dy/dy, DDD, AM/PM, ID,IW,WW,W,SSSSS,TZH,TZ etc.",
+			Volatility: tree.VolatilityImmutable,
+		},
+		tree.Overload{
+			Types:      tree.ArgTypes{{"input", types.Date}, {"format", types.String}},
+			ReturnType: tree.FixedReturnType(types.String),
+			Fn: func(ctx *tree.EvalContext, args tree.Datums) (tree.Datum, error) {
+				dateDatum := args[0].(*tree.DDate)
+				fromTime, err := dateDatum.ToTime()
+				if err != nil {
+					return nil, err
+				}
+				fmtStr := string(tree.MustBeDString(args[1]))
+				out, err := tree.ToCharPgFormat(fromTime, ctx.GetLocation(), fmtStr)
+				if err != nil {
+					return nil, err
+				}
+				return tree.NewDString(out), nil
+			},
+			Info: "From `input`, extracts and formats the time as identified in `format` " +
+				"Supports YYYY,MM,DD,HH24,HH12,MI,SS,MS,US,NS," +
+				"MONTH/Month/month, MON/Mon/mon, DAY/Day/day, DY/Dy/dy, DDD, AM/PM, ID,IW,WW,W,SSSSS,TZH,TZ etc.",
+			Volatility: tree.VolatilityImmutable,
+		},
+		tree.Overload{
+			Types:      tree.ArgTypes{{"input", types.TimestampTZ}, {"format", types.String}},
+			ReturnType: tree.FixedReturnType(types.String),
+			Fn: func(ctx *tree.EvalContext, args tree.Datums) (tree.Datum, error) {
+				tsTzVal := args[0].(*tree.DTimestampTZ).Time.In(ctx.GetLocation())
+				fmtStr := string(tree.MustBeDString(args[1]))
+				out, err := tree.ToCharPgFormat(tsTzVal, ctx.GetLocation(), fmtStr)
+				if err != nil {
+					return nil, err
+				}
+				return tree.NewDString(out), nil
+			},
+			Info: "From `input`, extracts and formats the time as identified in `format` " +
+				"Supports YYYY,MM,DD,HH24,HH12,MI,SS,MS,US,NS," +
+				"MONTH/Month/month, MON/Mon/mon, DAY/Day/day, DY/Dy/dy, DDD, AM/PM, ID,IW,WW,W,SSSSS,TZH,TZ etc.",
 			Volatility: tree.VolatilityImmutable,
 		},
 	),

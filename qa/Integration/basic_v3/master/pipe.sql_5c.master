@@ -63,7 +63,7 @@ CREATE PIPE
        where (usage_user > 50 or abs(usage_user) < 99 and usage_steal is not null or usage_softirq = true)
              and (hostname = 'host_1' or hostname = 'host_2')
        with options (sink='kafka://localhost:9095?topic_name=test_topic1_3');
-ERROR: Kafka topic "kafka://localhost:9095?topic_name=test_topic1_3" is not available: connecting to kafka: localhost:9095: kafka: client has run out of available brokers to talk to (Is your cluster reachable?)
+ERROR: Kafka topic "kafka://localhost:9095?topic_name=test_topic1_3" is not available: kafka connection to localhost:9095 failed: kafka: client has run out of available brokers to talk to (Is your cluster reachable?)
 SQLSTATE: 57P03
 > create pipe test_pipe1_4 for table pipe_db_fvt.cpu(k_timestamp, usage_user,hostname)
        where (usage_user > 50 or abs(usage_user) < 99 and usage_steal is not null or usage_softirq = true)
@@ -113,9 +113,9 @@ from [show pipe test_pipe1];
   test_pipe1 | pipe_db_fvt.public.cpu | k_timestamp,usage_user,hostname | ((((usage_user > 50) OR ((abs(usage_user) < 99) AND (usage_steal IS NOT NULL))) OR (usage_softirq = true)) AND ((hostname = 'host_1') OR (hostname = 'host_2'))) AND ((k_timestamp >= '2023-06-01 10:10:00') AND (k_timestamp < '2023-06-01 20:20:00')) | {"buffer_size": 10, "enable": "off", "ignore_history": "off", "message_format": "json", "publish": "insert", "retrieve_tags": "on", "sink": "kafka://localhost:9095?topic_name=test_topic1"} | 1970-01-01 00:00:00+00:00 | Disable | root      | NULL       | NULL     | NULL
 (1 row)
 > alter pipe test_pipe1 set options(enable='On');
-ERROR: failed to start pipe "test_pipe1" with error: connecting to kafka: localhost:9095: kafka: client has run out of available brokers to talk to (Is your cluster reachable?)
+ERROR: failed to start pipe "test_pipe1" with error: kafka connection to localhost:9095 failed: kafka: client has run out of available brokers to talk to (Is your cluster reachable?)
 > alter pipe test_pipe1 set options(enable='oN');
-ERROR: failed to start pipe "test_pipe1" with error: connecting to kafka: localhost:9095: kafka: client has run out of available brokers to talk to (Is your cluster reachable?)
+ERROR: failed to start pipe "test_pipe1" with error: kafka connection to localhost:9095 failed: kafka: client has run out of available brokers to talk to (Is your cluster reachable?)
 > alter pipe test_pipe1 set options(enable='OfF');
 ALTER PIPE
 > alter pipe test_pipe1 set options(enable='aaa');
@@ -140,7 +140,7 @@ from [show pipe test_pipe1];
   test_pipe1 | pipe_db_fvt.public.cpu | k_timestamp,usage_user,hostname | ((((usage_user > 50) OR ((abs(usage_user) < 99) AND (usage_steal IS NOT NULL))) OR (usage_softirq = true)) AND ((hostname = 'host_1') OR (hostname = 'host_2'))) AND ((k_timestamp >= '2023-06-01 10:10:00') AND (k_timestamp < '2023-06-01 20:20:00')) | {"buffer_size": 10, "enable": "off", "ignore_history": "off", "message_format": "json", "publish": "insert", "retrieve_tags": "on", "sink": "kafka://localhost:9095?topic_name=test_topic_alter1"} | 1970-01-01 00:00:00+00:00 | Disable | root      | NULL       | NULL     | NULL
 (1 row)
 > alter pipe test_pipe1 set options(sink='kafka://localhost:9095?topic_name=test_topic_alter2', enable='ON');
-ERROR: failed to start pipe "test_pipe1" with error: connecting to kafka: localhost:9095: kafka: client has run out of available brokers to talk to (Is your cluster reachable?)
+ERROR: failed to start pipe "test_pipe1" with error: kafka connection to localhost:9095 failed: kafka: client has run out of available brokers to talk to (Is your cluster reachable?)
 > alter pipe test_pipe1 set options(message_format='json');
 ALTER PIPE
 > alter pipe test_pipe1 set options(message_format='jSON');
@@ -158,7 +158,7 @@ SQLSTATE: 22023
 ERROR: buffer_size parameter "a" is invalid
 SQLSTATE: 22023
 > alter pipe test_pipe1 set options(buffer_size=2);
-ERROR: at or near "2": syntax error
+ERROR: at or near "2" with offset 46: syntax error
 SQLSTATE: 42601
 DETAIL: source SQL:
 alter pipe test_pipe1 set options(buffer_size=2)
@@ -332,7 +332,7 @@ ERROR: invalid option "sink1"
 ERROR: option "sink" is required.
 SQLSTATE: 22023
 > create pipe test_pipe13 for table pipe_db_fvt.cpu(*) where abs(usage_user) + abs(usage_system) = 50 with Sink='kafka://localhost:9095?topic_name=test_topic1';
-ERROR: Kafka topic "kafka://localhost:9095?topic_name=test_topic1" is not available: connecting to kafka: localhost:9095: kafka: client has run out of available brokers to talk to (Is your cluster reachable?)
+ERROR: Kafka topic "kafka://localhost:9095?topic_name=test_topic1" is not available: kafka connection to localhost:9095 failed: kafka: client has run out of available brokers to talk to (Is your cluster reachable?)
 SQLSTATE: 57P03
 > create pipe test_pipe14 for table pipe_db_fvt.cpu(*) where abs(usage_user) + abs(usage_system) = 50 with Message_Format='json';
 ERROR: option "sink" is required.
@@ -524,7 +524,7 @@ where name ='test_pipe1';
 > alter pipe test_pipe1 set enable='oFf',sink='kafka://localhost:9095?topic_name=tesT_Topic1';
 ALTER PIPE
 > alter pipe test_pipe1 set options (enable='oN',sink='kafka://localhost:9095?topic_name=tesT_topic1');
-ERROR: failed to start pipe "test_pipe1" with error: connecting to kafka: localhost:9095: kafka: client has run out of available brokers to talk to (Is your cluster reachable?)
+ERROR: failed to start pipe "test_pipe1" with error: kafka connection to localhost:9095 failed: kafka: client has run out of available brokers to talk to (Is your cluster reachable?)
 > select name,
        table_name,
        column_names,
@@ -543,15 +543,15 @@ where name ='test_pipe1';
   test_pipe1 | pipe_db_fvt.public.cpu | k_timestamp,usage_user,usage_system,usage_idle,usage_nice,usage_iowait,usage_irq,usage_softirq,usage_softirq_f,usage_steal,usage_guest,usage_guest_nice,hostname,region,datacenter,rack,os,arch,team,service,service_version,service_environment |        | {"buffer_size": 1, "enable": "off", "ignore_history": "on", "message_format": "json", "publish": "insert", "retrieve_tags": "on", "sink": "kafka://localhost:9095?topic_name=tesT_Topic1"} | 1970-01-01 00:00:00+00:00 | Disable | root      | NULL       | NULL     | NULL
 (1 row)
 > alter pipe test_pipe1 set enable='ON',sink='kafka://localhost:9095?topic_name=test_Topic1';
-ERROR: failed to start pipe "test_pipe1" with error: connecting to kafka: localhost:9095: kafka: client has run out of available brokers to talk to (Is your cluster reachable?)
+ERROR: failed to start pipe "test_pipe1" with error: kafka connection to localhost:9095 failed: kafka: client has run out of available brokers to talk to (Is your cluster reachable?)
 > alter pipe test_pipe1 set options (enable='off',sink='kafka1://localhost:9095?topic_name=test_topic1');
-ERROR: Sink schema "kafka1" is not yet supported
+ERROR: unsupported sink scheme "kafka1"
 > alter pipe test_pipe1 set enable='off',sink='aaa://localhost:9095?topic_name=test_topic1';
-ERROR: Sink schema "aaa" is not yet supported
+ERROR: unsupported sink scheme "aaa"
 > alter pipe test_pipe1 set enable='off',sink='kafka://localhost:9095?topic_name=';
-ERROR: topic_name is empty
+ERROR: sink URI missing required parameter "topic_name"
 > alter pipe test_pipe1 set options (enable='off',sink='kafka://localhost:9095?topic_name');
-ERROR: topic_name is empty
+ERROR: sink URI missing required parameter "topic_name"
 > alter pipe test_pipe1 set enable1='off',sink='kafka://localhost:9095?topic_name=test_topic1';
 ERROR: invalid option "enable1"
 > alter pipe test_pipe1 set options (enable='off',sink1='kafka://localhost:9095?topic_name=test_topic1');
@@ -889,12 +889,10 @@ DROP PIPE
 > drop pipe test_pipe33;
 DROP PIPE
 > select status,error_message from [show pipes] where name in ('test_pipe34','test_pipe35');
-  status  |                                   error_message
-----------+-------------------------------------------------------------------------------------
-  Disable | Failed to produce message to topic test_topic34:
-          | kafka server: Message was too large, server rejected it to avoid allocation error.
-  Disable | Failed to produce message to topic test_topic35:
-          | kafka server: Message was too large, server rejected it to avoid allocation error.
+  status  |                                                            error_message
+----------+--------------------------------------------------------------------------------------------------------------------------------------
+  Disable | Failed to produce message to topic test_topic34: kafka server: Message was too large, server rejected it to avoid allocation error.
+  Disable | Failed to produce message to topic test_topic35: kafka server: Message was too large, server rejected it to avoid allocation error.
 (2 rows)
 > drop pipe test_pipe34;
 DROP PIPE

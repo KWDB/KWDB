@@ -313,6 +313,8 @@ func (b *Builder) buildRelational(e memo.RelExpr) (execPlan, error) {
 	case *memo.ZigzagJoinExpr:
 		ep, err = b.buildZigzagJoin(t)
 
+	case *memo.TSFillExpr:
+		ep, err = b.buildTSFill(t)
 	case *memo.OrdinalityExpr:
 		ep, err = b.buildOrdinality(t)
 
@@ -3708,4 +3710,35 @@ func (b *Builder) statementTag(expr memo.RelExpr) string {
 	default:
 		return expr.Op().SyntaxTag()
 	}
+}
+
+// buildTSFill translates memo column IDs to execution ordinals and appends
+// one output column per fill target.
+func (b *Builder) buildTSFill(e *memo.TSFillExpr) (execPlan, error) {
+	input, err := b.buildRelational(e.Input)
+	if err != nil {
+		return execPlan{}, err
+	}
+	info := exec.TSFillInfo{
+		UntypedInteger:    e.UntypedInteger,
+		Method:            e.Method,
+		Aggregate:         e.Aggregate,
+		Constant:          e.Constant,
+		BeforeRangeMillis: int64(e.BeforeRangeMillis),
+		AfterRangeMillis:  int64(e.AfterRangeMillis),
+	}
+	for _, c := range e.PartitionCols {
+		info.PartitionCols = append(info.PartitionCols, uint32(input.getColumnOrdinal(c)))
+	}
+	if e.TimeCol != 0 {
+		info.HasTimeCol = true
+		info.TimeCol = uint32(input.getColumnOrdinal(e.TimeCol))
+	}
+	output := input.outputCols.Copy()
+	for i, c := range e.SourceCols {
+		info.Columns = append(info.Columns, uint32(input.getColumnOrdinal(c)))
+		output.Set(int(e.TSFillPrivate.OutputCols[i]), input.outputCols.Len()+i)
+	}
+	node, err := b.factory.ConstructTSFill(input.root, info)
+	return execPlan{root: node, outputCols: output}, err
 }

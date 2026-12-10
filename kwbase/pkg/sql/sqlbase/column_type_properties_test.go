@@ -12,19 +12,23 @@
 package sqlbase_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"gitee.com/kwbasedb/kwbase/pkg/settings/cluster"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/pgwire/pgcode"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/pgwire/pgerror"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/sem/tree"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/sqlbase"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/types"
 	"gitee.com/kwbasedb/kwbase/pkg/util/duration"
+	"gitee.com/kwbasedb/kwbase/pkg/util/leaktest"
 	"gitee.com/kwbasedb/kwbase/pkg/util/timeutil"
 	"github.com/cockroachdb/apd"
 	"github.com/lib/pq/oid"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestLimitValueWidth_BytesFamily(t *testing.T) {
@@ -382,4 +386,76 @@ func TestCheckDatumTypeFitsColumnType_ErrorDetails(t *testing.T) {
 	assert.Contains(t, err.Error(), "doesn't match type")
 	assert.Contains(t, err.Error(), "timestamp")
 	assert.Contains(t, err.Error(), "special_col")
+}
+
+func TestTSFillConstantCompatibility(t *testing.T) {
+	defer leaktest.AfterTest(t)()
+	eval := tree.MakeTestingEvalContext(cluster.MakeTestingClusterSettings())
+	defer eval.Stop(context.Background())
+	for _, tc := range []struct {
+		name           string
+		source, target *types.T
+		value          tree.Datum
+		canFill        bool
+		want           tree.Datum
+	}{
+		{"widen-int", types.Int2, types.Int, tree.NewDInt(7), true, tree.NewDInt(7)},
+		{"explicit-int-no-narrowing", types.Int, types.Int2, tree.NewDInt(7), false, tree.DNull},
+		{"float-no-narrowing", types.Float, types.Float4, tree.NewDFloat(1), false, tree.DNull},
+		{"float-widening", types.Float4, types.Float, tree.NewDFloat(1), true, tree.NewDFloat(1)},
+		{"string-no-numeric-coercion", types.String, types.Int, tree.NewDString("7"), false, tree.DNull},
+		{"numeric-to-string", types.Int2, types.MakeChar(4), tree.NewDInt(7), true, tree.NewDString("7")},
+		{"string-no-truncation", types.String, types.MakeChar(4), tree.NewDString("ABCDE"), false, tree.DNull},
+		{"unicode-counts-characters", types.String, types.MakeString(2), tree.NewDString("测点"), true, tree.NewDString("测点")},
+		{"bytes-counts-bytes", types.Bytes, types.MakeBytes(4, 0), tree.NewDBytes("测点"), false, tree.DNull},
+		{"bool-only", types.Bool, types.Bool, tree.MakeDBool(true), true, tree.MakeDBool(true)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := sqlbase.ConvertTSFillConstant(&eval, tc.source, tc.value, tc.target)
+			require.Equal(t, tc.canFill, ok)
+			require.Equal(t, 0, tc.want.Compare(&eval, got))
+		})
+	}
+}
+
+func TestTSFillConstantStringWidths(t *testing.T) {
+	defer leaktest.AfterTest(t)()
+	eval := tree.MakeTestingEvalContext(cluster.MakeTestingClusterSettings())
+	defer eval.Stop(context.Background())
+	for _, tc := range []struct {
+		name    string
+		target  *types.T
+		value   string
+		canFill bool
+	}{
+		{"varchar-multibyte-overflow", types.MakeVarChar(4, 0), "甲乙", false},
+		{"char-multibyte-overflow", types.MakeChar(4), "甲乙", false},
+		{"nvarchar-multibyte", types.MakeNVarChar(4), "甲乙", true},
+		{"nchar-multibyte", types.MakeNChar(4), "甲乙", true},
+		{"varchar-byte-boundary", types.MakeVarChar(6, 0), "甲乙", true},
+		{"char-byte-boundary", types.MakeChar(6), "甲乙", true},
+		{"varchar-ascii-boundary", types.MakeVarChar(4, 0), "ABCD", true},
+		{"char-ascii-boundary", types.MakeChar(4), "ABCD", true},
+		{"nvarchar-ascii-boundary", types.MakeNVarChar(4), "ABCD", true},
+		{"nchar-ascii-boundary", types.MakeNChar(4), "ABCD", true},
+		{"varchar-ascii-overflow", types.MakeVarChar(4, 0), "ABCDE", false},
+		{"nvarchar-codepoint-overflow", types.MakeNVarChar(4), "甲乙丙丁戊", false},
+		{"nchar-codepoint-overflow", types.MakeNChar(4), "甲乙丙丁戊", false},
+		{"varchar-four-byte-boundary", types.MakeVarChar(4, 0), "😀", true},
+		{"varchar-four-byte-overflow", types.MakeVarChar(3, 0), "😀", false},
+		{"nvarchar-four-byte-codepoint", types.MakeNVarChar(1), "😀", true},
+		{"nchar-four-byte-codepoint", types.MakeNChar(1), "😀", true},
+		{"nvarchar-combining-codepoints", types.MakeNVarChar(1), "e\u0301", false},
+		{"varchar-empty", types.MakeVarChar(4, 0), "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := sqlbase.ConvertTSFillConstant(&eval, types.String, tree.NewDString(tc.value), tc.target)
+			require.Equal(t, tc.canFill, ok)
+			want := tree.Datum(tree.DNull)
+			if tc.canFill {
+				want = tree.NewDString(tc.value)
+			}
+			require.Equal(t, 0, want.Compare(&eval, got))
+		})
+	}
 }

@@ -32,6 +32,19 @@ select * from (select time_bucket(k_timestamp, '10s') as tb,last_row(t15) as las
 
 drop database test_select_last cascade;
 
+-- fix ent issues 1532
+CREATE TS DATABASE tsdb3;
+CREATE TABLE tsdb3.t_min (
+                            ts TIMESTAMP NOT NULL,
+                            v BIGINT
+) TAGS (
+pk VARCHAR(50) NOT NULL
+) PRIMARY TAGS (pk);
+SELECT last(v, '2970-01-01 00:00:00'), last(v, ts) FROM tsdb3.t_min GROUP BY pk;
+insert into tsdb3.t_min values ('2000-1-1 00:00:00', 60, 'abcd');
+SELECT last(v, '2970-01-01 00:00:00'), last(v, ts) FROM tsdb3.t_min GROUP BY pk;
+drop database tsdb3 cascade;
+
 -- bug ZDP-45346
 drop database if exists test_timebucket_gapfill_ns cascade;
 create ts database test_timebucket_gapfill_ns;

@@ -2317,7 +2317,7 @@ SELECT count(*) FILTER (WHERE count(*) OVER () > 5) OVER () FROM products
 statement error incompatible FILTER expression type: int
 SELECT count(*) FILTER (WHERE 1) OVER () FROM products
 
-statement error at or near "filter": syntax error
+statement error at or near "filter" with offset 13: syntax error
 SELECT price FILTER (WHERE price=1) OVER () FROM products
 
 query II
@@ -3874,3 +3874,29 @@ ORDER BY x
 88.0  7527.84222222222222222222  30.67540183563660797
 88.0  7527.84222222222222222222  30.67540183563660797
 89.0  8885.84400000000000000000  31.42158493774621802
+
+subtest rows_following_overflow
+
+# A large FOLLOWING offset clips to the partition end.
+query II
+SELECT c, max(c) OVER (ORDER BY c ROWS BETWEEN 9223372036854775807::INT8 FOLLOWING AND UNBOUNDED FOLLOWING)
+FROM (VALUES (1), (2)) AS t(c) ORDER BY c
+----
+1  NULL
+2  NULL
+
+query II
+SELECT c, max(c) OVER (ORDER BY c ROWS BETWEEN UNBOUNDED PRECEDING AND 9223372036854775807::INT8 FOLLOWING)
+FROM (VALUES (1), (2)) AS t(c) ORDER BY c
+----
+1  2
+2  2
+
+query III
+SELECT c,
+       max(c) OVER (ORDER BY c ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING),
+       max(c) OVER (ORDER BY c ROWS BETWEEN UNBOUNDED PRECEDING AND 0 FOLLOWING)
+FROM (VALUES (1), (2)) AS t(c) ORDER BY c
+----
+1  2     1
+2  NULL  2

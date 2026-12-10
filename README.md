@@ -59,7 +59,9 @@ KWDB 支持用户根据需求选择二进制安装包、容器和源码安装 KW
 
 ### 操作系统和软件依赖
 
-KWDB 支持在 Linux 操作系统进行安装部署，下表列出了编译和运行 KWDB 所需的软件依赖。
+Windows 平台的编译和运行请参照[这个文档](https://gitee.com/kwdb/kwdb/blob/master/Windows_Build.md)
+
+对于在 Linux 操作系统进行编译和运行 KWDB，下表列出了编译和运行所需的软件依赖。
 
 **编译依赖：**
 
@@ -269,7 +271,7 @@ KWDB 支持在 Linux 操作系统进行安装部署，下表列出了编译和�
 
 ## 社区
 
-欢迎广大社区用户及开源爱好者 Star & Fork KWDB，并踊跃参与到我们的社区活动之中，携手共同建设社区。若需了解详情，请查阅我们的[社区贡献](https://gitee.com/kwdb/community/blob/master/Contribution_process.md)相关内容。开发者可通过 [Issue]((https://gitee.com/kwdb/kwdb/issues))、[PR](https://gitee.com/kwdb/kwdb/pulls) 以及技术交流群等方式展开沟通协作，助力社区实现更为良好的发展。
+欢迎广大社区用户及开源爱好者 Star & Fork KWDB，并踊跃参与到我们的社区活动之中，携手共同建设社区。若需了解详情，请查阅我们的[社区贡献](https://gitee.com/kwdb/community/blob/master/Contribution_process.md)相关内容。开发者可通过 [Issue](https://gitee.com/kwdb/kwdb/issues)、[PR](https://gitee.com/kwdb/kwdb/pulls) 以及技术交流群等方式展开沟通协作，助力社区实现更为良好的发展。
 
 ## 案例
 

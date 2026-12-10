@@ -752,7 +752,26 @@ func (b *Builder) buildGrouping(
 		// Check whether the GROUP BY clause refers to a column in the SELECT list
 		// by index, e.g. `SELECT a, SUM(b) FROM y GROUP BY 1` (case 2 above).
 		if col := colIndex(len(selects), groupBy, "GROUP BY"); col != -1 {
-			groupBy, alias = selects[col].Expr, string(selects[col].As)
+			groupBy = selects[col].Expr
+			alias = string(selects[col].As)
+			if fromScope.hasGapfill {
+				// case: group by 1, 1 reference time_bucket_gapfill_internal aggregate function,
+				// then, replace with time_bucket_gapfill function
+				if f, ok := selects[col].Expr.(*tree.FuncExpr); ok && f.Func.FunctionName() == Gapfillinternal {
+					groupBy = &tree.FuncExpr{
+						Func:  tree.ResolvableFunctionReference{FunctionReference: tree.NewUnresolvedName(Gapfill)},
+						Exprs: f.Exprs,
+					}
+				}
+			}
+			// Recover the original gapfill expression before the FILL projection rewrite.
+			if fromScope.resultFill && fromScope.hasGapfill && col < len(projectionsScope.cols) {
+				if agg, ok := projectionsScope.cols[col].expr.(*aggregateInfo); ok {
+					if reset := resetFuncExpr(agg); reset != nil {
+						groupBy = reset
+					}
+				}
+			}
 			return
 		}
 

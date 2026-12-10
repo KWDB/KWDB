@@ -223,6 +223,24 @@ func (c *coster) ComputeCost(candidate memo.RelExpr, required *physical.Required
 	case opt.OffsetOp:
 		cost = c.computeOffsetCost(candidate.(*memo.OffsetExpr))
 
+	case opt.TSFillOp:
+		e := candidate.(*memo.TSFillExpr)
+		rows := e.Input.Relational().Stats.RowCount
+		fillCost := rows * float64(len(e.SourceCols)+1) * cpuCostFactor
+		directional := e.TimeCol != 0 &&
+			e.Method >= int(tree.PreviousFill) &&
+			e.Method <= int(tree.LinearFill)
+		if directional {
+			// Exchange plus the explicit receiving sorter are part of this
+			// operator's physical implementation, not memo Sort children.
+			fillCost += rows * (1 + math.Log2(math.Max(rows, 1))) * cpuCostFactor
+			if e.Method == int(tree.CloserFill) || e.Method == int(tree.LinearFill) {
+				fillCost += rows * math.Log2(math.Max(rows, 1)) *
+					float64(len(e.SourceCols)+1) * cpuCostFactor
+			}
+		}
+		cost = memo.Cost(fillCost)
+
 	case opt.OrdinalityOp:
 		cost = c.computeOrdinalityCost(candidate.(*memo.OrdinalityExpr))
 

@@ -1404,6 +1404,10 @@ func (b *Builder) buildSelectClause(
 		fromScope.setAggExtendFlag(isSingleTsTable)
 	}
 
+	fillQuery := b.bindFillQuery(sel, fromScope, tsTableID)
+	if fillQuery != nil {
+		fromScope.resultFill = fillQuery.result
+	}
 	b.processWindowDefs(sel, fromScope)
 	b.buildWhere(sel.Where, fromScope)
 
@@ -1415,7 +1419,9 @@ func (b *Builder) buildSelectClause(
 	// aggInScope and aggOutScope.
 	b.analyzeProjectionList(&sel.Exprs, desiredTypes, fromScope, projectionsScope)
 
-	b.dealFill(sel, fromScope, projectionsScope.cols, tsTableID)
+	if fillQuery == nil || !fillQuery.result {
+		b.dealFill(sel, fromScope, projectionsScope.cols, tsTableID)
+	}
 
 	hasInterpolate := checkoutInterpolate(sel.GroupBy, fromScope)
 
@@ -1428,6 +1434,9 @@ func (b *Builder) buildSelectClause(
 	b.GetlogicalProjectionsPlan(projectionsScope)
 	var having opt.ScalarExpr
 	needsAgg := b.needsAggregation(sel, fromScope)
+	if fillQuery != nil && fillQuery.result && needsAgg && len(sel.GroupBy) == 0 {
+		panic(pgerror.New(pgcode.FeatureNotSupported, "FILL scalar aggregation requires GROUP BY"))
+	}
 	if needsAgg {
 		// Grouping columns must be built before building the projection list, so
 		// we can check that any column references that appear in the SELECT list
@@ -1443,6 +1452,10 @@ func (b *Builder) buildSelectClause(
 	b.buildOrderBy(fromScope, projectionsScope, orderByScope)
 	b.buildDistinctOnArgs(fromScope, projectionsScope, distinctOnScope)
 	b.buildProjectSet(fromScope)
+	var groupingCols []scopeColumn
+	if needsAgg && fillQuery != nil && fillQuery.result {
+		groupingCols = append([]scopeColumn(nil), fromScope.groupby.groupingCols()...)
+	}
 	if needsAgg {
 		// We must wait to build the aggregation until after the above block since
 		// any SRFs found in the SELECT list will change the FROM scope (they
@@ -1452,6 +1465,9 @@ func (b *Builder) buildSelectClause(
 		outScope = fromScope
 	}
 
+	if fillQuery != nil && fillQuery.result {
+		b.buildResultFill(sel, fillQuery, fromScope, outScope, projectionsScope, groupingCols)
+	}
 	b.buildWindow(outScope, fromScope)
 	b.validateLockingInFrom(sel, locking, fromScope)
 
@@ -1961,4 +1977,455 @@ func (b *Builder) mergeTableType(lScope, rScope, outScope *scope) {
 	if rScope != nil {
 		outScope.HasMultiTable = true
 	}
+}
+
+// FillQueryInfo is query-owned binding information captured before normalization.
+// A singleton IN or an equal-ended range remains a result query.
+type FillQueryInfo struct {
+	// result selects the post-filter or post-aggregation fill path.
+	// False leaves the legacy storage fill path to dealFill.
+	result bool
+	// table is the single time-series scan this FILL clause is bound to.
+	table opt.TableID
+	// time is the primary timestamp column of table.
+	time opt.ColumnID
+	// ptags is the primary-tag column set of table.
+	ptags opt.ColSet
+	// covered is the set of input columns referenced by the WHERE clause.
+	covered opt.ColSet
+}
+
+// bindFillQuery classifies a FILL clause before WHERE normalization.
+// A nil result means the statement has no FILL clause. When result is set,
+// FILL runs on the filtered or aggregated rows; otherwise dealFill keeps the
+// legacy storage path.
+func (b *Builder) bindFillQuery(
+	sel *tree.SelectClause, s *scope, table opt.TableID,
+) *FillQueryInfo {
+	if sel.Fill.FillType == tree.DefaultFillType {
+		return nil
+	}
+	if len(sel.GroupBy) > 0 && table == 0 {
+		panic(pgerror.New(pgcode.FeatureNotSupported, "FILL requires a single time series table"))
+	}
+	b.checkFill(s, sel.Fill)
+	if table == 0 {
+		panic(pgerror.New(pgcode.FeatureNotSupported, "FILL requires a single time series table"))
+	}
+	q := &FillQueryInfo{table: table, time: table.ColumnID(0), result: len(sel.GroupBy) > 0}
+	md := b.factory.Metadata()
+	for _, c := range s.cols {
+		if md.ColumnMeta(c.id).IsPrimaryTag() {
+			q.ptags.Add(c.id)
+		}
+	}
+	legacy := true
+	invalidPredicate := false
+	rawComputed := false
+	var hasTime bool
+	var operand func(tree.Expr) bool
+	operand = func(e tree.Expr) bool {
+		switch n := tree.StripParens(e).(type) {
+		case *scopeColumn:
+			// Parameters and DECLARE variables are runtime values, not input columns.
+			if n.IsDeclared() {
+				return true
+			}
+			q.covered.Add(n.id)
+			if n.id != q.time && !q.ptags.Contains(n.id) {
+				legacy = false
+			}
+			return true
+		case *tree.Tuple:
+			ok := true
+			for _, e := range n.Exprs {
+				if !operand(e) {
+					ok = false
+				}
+			}
+			return ok
+		case tree.Datum, *tree.NumVal, *tree.StrVal, *tree.Placeholder, *tree.UserDefinedVar:
+			return true
+		case *tree.CastExpr:
+			if !fillContainsColumn(n.Expr) {
+				return operand(n.Expr)
+			}
+		}
+		// Row-independent expressions can normalize to constants accepted by
+		// dealFill. Keep them as legacy candidates without widening result filters.
+		if fillContainsColumn(e) {
+			legacy = false
+		}
+		return false
+	}
+	if sel.Where != nil {
+		// Type checking folds literal arithmetic and concatenation. Capture their
+		// original shape first, but apply this restriction only to result queries.
+		rawComputed = fillHasComputedOperand(sel.Where.Expr)
+		defer b.semaCtx.Properties.Restore(b.semaCtx.Properties)
+		previousContext := s.context
+		defer func() { s.context = previousContext }()
+		b.semaCtx.Properties.Require(
+			exprTypeWhere.String(), tree.RejectGenerators|tree.RejectWindowApplications,
+		)
+		s.context = exprTypeWhere
+		bound := s.resolveAndRequireType(sel.Where.Expr, types.Bool)
+		var inspect func(tree.Expr)
+		inspect = func(e tree.Expr) {
+			switch n := tree.StripParens(e).(type) {
+			case *tree.AndExpr:
+				inspect(n.Left)
+				inspect(n.Right)
+			case *tree.OrExpr:
+				legacy = false
+				inspect(n.Left)
+				inspect(n.Right)
+			case *tree.NotExpr:
+				legacy = false
+				inspect(n.Expr)
+			case *tree.ComparisonExpr:
+				switch n.Operator {
+				case tree.EQ, tree.NE, tree.GT, tree.GE, tree.LT, tree.LE,
+					tree.In, tree.NotIn, tree.IsDistinctFrom, tree.IsNotDistinctFrom:
+				default:
+					invalidPredicate = true
+					legacy = false
+				}
+				leftOK, rightOK := operand(n.Left), operand(n.Right)
+				if !leftOK || !rightOK {
+					invalidPredicate = true
+				}
+				if fillContainsColumn(n.Left) && fillContainsColumn(n.Right) &&
+					(n.Operator == tree.In || n.Operator == tree.NotIn ||
+						fillComparisonHasColumnPair(n.Left, n.Right)) {
+					invalidPredicate = true
+					legacy = false
+				}
+				if n.Operator == tree.EQ {
+					_, leftTuple := n.Left.(*tree.Tuple)
+					_, rightTuple := n.Right.(*tree.Tuple)
+					if leftTuple || rightTuple {
+						legacy = false
+					}
+				}
+
+				if n.Operator != tree.EQ && n.Operator != tree.In {
+					legacy = false
+				}
+				for _, e := range []tree.Expr{n.Left, n.Right} {
+					if c, ok := tree.StripParens(e).(*scopeColumn); ok && c.id == q.time {
+						if n.Operator == tree.EQ {
+							hasTime = true
+						} else {
+							legacy = false
+						}
+					}
+				}
+			case *tree.RangeCond:
+				legacy = false
+				if !operand(n.Left) || !operand(n.From) || !operand(n.To) {
+					invalidPredicate = true
+				}
+				if fillContainsColumn(n.From) || fillContainsColumn(n.To) {
+					invalidPredicate = true
+				}
+			case *tree.DBool:
+				if !bool(*n) {
+					legacy = false
+				}
+			default:
+				if _, ok := e.(tree.Datum); !ok {
+					invalidPredicate = true
+				}
+				legacy = false
+			}
+		}
+		inspect(bound)
+	}
+	q.result = q.result || !legacy || !hasTime
+	if !q.result {
+		// buildWhere normalizes these predicates before dealFill validates them.
+		return q
+	}
+	if rawComputed || invalidPredicate {
+		panic(pgerror.New(pgcode.FeatureNotSupported, "unsupported expression in FILL filter"))
+	}
+	statement := b.stmt
+	if b.fillRoot != nil {
+		statement = b.fillRoot
+	}
+	if e, ok := statement.(*tree.Explain); ok {
+		statement = e.Statement
+	}
+	if e, ok := statement.(*tree.ExplainAnalyzeDebug); ok {
+		statement = e.Statement
+	}
+	standalone := false
+	if root, ok := statement.(*tree.Select); ok {
+		current := root
+		hasWith := false
+		for {
+			if current.With != nil {
+				hasWith = true
+			}
+			paren, ok := current.Select.(*tree.ParenSelect)
+			if !ok {
+				break
+			}
+			current = paren.Select
+		}
+		standalone = current.Select == sel && !hasWith
+	}
+	if !standalone {
+		panic(pgerror.New(pgcode.FeatureNotSupported, "result-set FILL requires a standalone SELECT"))
+	}
+	if len(sel.GroupBy) == 0 && (sel.Where == nil || !q.ptags.SubsetOf(q.covered)) {
+		panic(pgerror.New(pgcode.Syntax, "FILL requires WHERE conditions on all primary tags"))
+	}
+	if sel.Having != nil || len(sel.Window) > 0 || sel.Distinct || sel.DistinctOn != nil {
+		panic(pgerror.New(pgcode.FeatureNotSupported, "unsupported FILL query combination"))
+	}
+	return q
+}
+
+// fillHasComputedOperand preserves computation syntax that type checking may
+// erase. Parentheses and signs on numeric literals remain ordinary constants.
+// Binding still owns column/parameter resolution and the remaining restrictions.
+func fillHasComputedOperand(expr tree.Expr) bool {
+	found := false
+	_, err := tree.SimpleVisit(expr, func(e tree.Expr) (bool, tree.Expr, error) {
+		if found {
+			return false, e, nil
+		}
+		switch n := e.(type) {
+		case *tree.BinaryExpr, *tree.FuncExpr:
+			found = true
+		case *tree.UnaryExpr:
+			var literal func(tree.Expr) bool
+			literal = func(value tree.Expr) bool {
+				switch v := tree.StripParens(value).(type) {
+				case *tree.NumVal:
+					return true
+				case *tree.UnaryExpr:
+					return v.Operator == tree.UnaryMinus && literal(v.Expr)
+				}
+				return false
+			}
+			found = n.Operator != tree.UnaryMinus || !literal(n.Expr)
+		}
+		return !found, e, nil
+	})
+	return found || err != nil
+}
+
+// buildResultFill runs after aggregation discovery, before the final projection.
+// Scalar projection and ordering expressions still live in projectionsScope;
+// replacing their variable leaves evaluates them using filled values.
+func (b *Builder) buildResultFill(
+	sel *tree.SelectClause,
+	q *FillQueryInfo,
+	from, input, projection *scope,
+	groupingCols []scopeColumn,
+) {
+	priv := &memo.TSFillPrivate{
+		Method:    int(sel.Fill.FillType),
+		Aggregate: len(sel.GroupBy) > 0,
+		TimeCol:   q.time,
+	}
+	if sel.Fill.FillRange != nil {
+		priv.BeforeRangeMillis = int(sel.Fill.FillRange.BeforeRange)
+		priv.AfterRangeMillis = int(sel.Fill.FillRange.AfterRange)
+	}
+	if sel.Fill.FillType == tree.ConstantFill {
+		checkConstFillType(sel.Fill.ConstValue)
+		typed, err := tree.TypeCheck(sel.Fill.ConstValue, b.semaCtx, types.Any)
+		if err != nil {
+			panic(err)
+		}
+		priv.Constant = typed
+		if n, ok := sel.Fill.ConstValue.(*tree.NumVal); ok {
+			_, err := n.AsInt64()
+			priv.UntypedInteger = err == nil
+		}
+	}
+	protected := q.ptags.Copy()
+	protected.Add(q.time)
+	if priv.Aggregate {
+		protected = opt.ColSet{}
+		var primaryTime, gap opt.ColumnID
+		ambiguousGap := false
+		for _, c := range groupingCols {
+			protected.Add(c.id)
+			if c.id == q.time {
+				primaryTime = c.id
+			}
+			// Plain time_bucket expressions remain partition keys, not time axes.
+			if f, ok := c.scalar.(*memo.FunctionExpr); ok &&
+				f.Name == "time_bucket_gapfill" && len(f.Args) > 0 {
+				if v, ok := f.Args[0].(*memo.VariableExpr); ok && v.Col == q.time {
+					if gap != 0 && gap != c.id {
+						ambiguousGap = true
+					}
+					gap = c.id
+				}
+			}
+		}
+		if !q.ptags.SubsetOf(protected) {
+			panic(pgerror.New(pgcode.FeatureNotSupported, "FILL GROUP BY must include all primary tags"))
+		}
+		priv.TimeCol = primaryTime
+		if gap != 0 {
+			priv.TimeCol = gap
+		}
+		directional := sel.Fill.FillType >= tree.PreviousFill && sel.Fill.FillType <= tree.LinearFill
+		if directional && ambiguousGap {
+			panic(pgerror.New(pgcode.FeatureNotSupported, "FILL requires an unambiguous time axis"))
+		}
+	}
+	partition := protected.Copy()
+	partition.Remove(priv.TimeCol)
+	partition.ForEach(func(c opt.ColumnID) { priv.PartitionCols = append(priv.PartitionCols, c) })
+	targetProtected := protected.Copy()
+	for _, a := range from.groupbyAggs() {
+		if a.def.Name == Gapfillinternal {
+			targetProtected.Add(a.col.id)
+		}
+	}
+	mapping := make(map[opt.ColumnID]opt.ColumnID)
+	inputCols := input.expr.(memo.RelExpr).Relational().OutputCols
+	addTarget := func(col opt.ColumnID) {
+		if !inputCols.Contains(col) || targetProtected.Contains(col) {
+			return
+		}
+		meta := b.factory.Metadata().ColumnMeta(col)
+		if !priv.Aggregate && meta.IsTag() {
+			return
+		}
+		if _, ok := mapping[col]; ok {
+			return
+		}
+		out := b.factory.Metadata().AddColumn(meta.Alias, meta.Type)
+		mapping[col] = out
+		priv.SourceCols = append(priv.SourceCols, col)
+		priv.OutputCols = append(priv.OutputCols, out)
+	}
+	for i := range projection.cols {
+		c := &projection.cols[i]
+		if c.scalar != nil {
+			panic(pgerror.New(
+				pgcode.FeatureNotSupported,
+				"FILL projections require direct columns or aggregate results",
+			))
+		}
+		addTarget(c.id)
+	}
+	// Hidden sorting expressions must read filled inputs too. Fill their column
+	// dependencies, then evaluate the expression above TSFill; filling the
+	// expression itself would change CONSTANT and other fill semantics.
+	var collectTargets func(opt.Expr)
+	collectTargets = func(e opt.Expr) {
+		if v, ok := e.(*memo.VariableExpr); ok {
+			addTarget(v.Col)
+			return
+		}
+		for i := 0; i < e.ChildCount(); i++ {
+			collectTargets(e.Child(i))
+		}
+	}
+	for i := range projection.extraCols {
+		c := &projection.extraCols[i]
+		if c.scalar == nil {
+			addTarget(c.id)
+		} else {
+			collectTargets(c.scalar)
+		}
+	}
+	if len(from.windows) > 0 || len(from.srfs) > 0 {
+		panic(pgerror.New(pgcode.FeatureNotSupported, "FILL does not support window or generator expressions"))
+	}
+	for _, a := range from.groupbyAggs() {
+		if a.def.Name == "interpolate" {
+			panic(pgerror.New(pgcode.FeatureNotSupported, "FILL cannot be combined with interpolate"))
+		}
+	}
+	input.expr = b.factory.ConstructTSFill(input.expr, priv)
+	var replace func(opt.Expr) opt.Expr
+	replace = func(e opt.Expr) opt.Expr {
+		if v, ok := e.(*memo.VariableExpr); ok {
+			if out, ok := mapping[v.Col]; ok {
+				return b.factory.ConstructVariable(out)
+			}
+		}
+		return b.factory.Replace(e, replace)
+	}
+	remap := func(cols []scopeColumn) {
+		for i := range cols {
+			c := &cols[i]
+			if c.scalar != nil {
+				c.scalar = replace(c.scalar).(opt.ScalarExpr)
+			}
+			if out, ok := mapping[c.id]; ok {
+				c.id = out
+			}
+		}
+	}
+	remap(projection.cols)
+	remap(projection.extraCols)
+	for i, c := range projection.ordering {
+		if out, ok := mapping[c.ID()]; ok {
+			projection.ordering[i] = opt.MakeOrderingColumn(out, c.Descending())
+		}
+	}
+}
+
+// groupbyAggs returns aggregates discovered for this scope, or nil when
+// the scope has no grouping.
+func (s *scope) groupbyAggs() []aggregateInfo {
+	if s.groupby == nil {
+		return nil
+	}
+	return s.groupby.aggs
+}
+
+// pushProcedureFillRoot records the procedure statement whose shape decides
+// result-set FILL. Trigger compilation keeps the outer root. The returned
+// function restores the previous value after a normal return or a panic.
+func (b *Builder) pushProcedureFillRoot(stmt tree.Statement) func() {
+	previous := b.fillRoot
+	if b.insideObjectDef.HasFlags(InsideProcedureDef) &&
+		!b.insideObjectDef.HasFlags(InsideTriggerDef) {
+		b.fillRoot = stmt
+	}
+	return func() { b.fillRoot = previous }
+}
+
+// fillContainsColumn reports references to input columns. Procedure parameters
+// and local variables also bind as scopeColumns, but do not depend on input rows.
+func fillContainsColumn(expr tree.Expr) bool {
+	found := false
+	if _, err := tree.SimpleVisit(expr, func(e tree.Expr) (bool, tree.Expr, error) {
+		if col, ok := e.(*scopeColumn); ok && !col.IsDeclared() {
+			found = true
+		}
+		return true, e, nil
+	}); err != nil {
+		return true
+	}
+	return found
+}
+
+// Tuple comparisons are checked position by position, so a column on each
+// side is legal when they occupy different positions paired with constants.
+func fillComparisonHasColumnPair(left, right tree.Expr) bool {
+	l, lok := tree.StripParens(left).(*tree.Tuple)
+	r, rok := tree.StripParens(right).(*tree.Tuple)
+	if lok && rok && len(l.Exprs) == len(r.Exprs) {
+		for i := range l.Exprs {
+			if fillComparisonHasColumnPair(l.Exprs[i], r.Exprs[i]) {
+				return true
+			}
+		}
+		return false
+	}
+	return fillContainsColumn(left) && fillContainsColumn(right)
 }

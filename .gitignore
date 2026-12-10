@@ -1,6 +1,7 @@
 #gitignore
 docs
 .agents
+.claude/
 .vscode
 .idea
 .bash
@@ -29,3 +30,4 @@ kwdbts/server/src/mmap/avro/build/
 .libs-build
 **/FlameGraph/
 .ai-metrics/
+.codegraph/

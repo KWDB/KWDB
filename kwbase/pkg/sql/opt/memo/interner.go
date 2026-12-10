@@ -416,7 +416,11 @@ func (h *hasher) HashType(val *types.T) {
 }
 
 func (h *hasher) HashTypedExpr(val tree.TypedExpr) {
-	h.HashUint64(uint64(reflect.ValueOf(val).Pointer()))
+	var pointer uintptr
+	if val != nil {
+		pointer = reflect.ValueOf(val).Pointer()
+	}
+	h.HashUint64(uint64(pointer))
 }
 
 func (h *hasher) HashStatement(val tree.Statement) {

@@ -1383,7 +1383,6 @@ ORDER BY si.station_name;
              │                    | aggregate 0           | avg(measure_value)
              │                    | aggregate 1           | count(measure_value)
              │                    | aggregate 2           | any_not_null(station_name)
-             │                    | addSynchronizer       | true
              └── render           |                       |
                   │               | engine type           | time series
                   │               | measure_value         | measure_value
@@ -1393,7 +1392,7 @@ ORDER BY si.station_name;
                                   | access mode           | primaryHashTagScan
                                   | tag filter[0]         | measure_type = 1
                                   | ptag filter[0]        | point_sn = 'a1'
-(46 rows)
+(45 rows)
 > SELECT si.station_name,
        COUNT(t.measure_value),
        AVG(t.measure_value)

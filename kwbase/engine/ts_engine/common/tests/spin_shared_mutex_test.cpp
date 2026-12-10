@@ -3,9 +3,11 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <condition_variable>
 #include <shared_mutex>
 #include <thread>
 #include <vector>
+#include <future>
 
 using namespace std::chrono_literals;
 using namespace kwdbts;
@@ -161,23 +163,39 @@ TEST(MutualExclusionTest, MultipleReadsDontBlock) {
   std::atomic<int> max_concurrent_reads{0};
   const int num_threads = 10;
 
-  std::vector<std::thread> threads;
-  threads.reserve(num_threads);
-  for (int i = 0; i < num_threads; i++) {
-    threads.emplace_back([&]() {
-      mtx.lock_shared();
-      int current = ++active_reads;
-      int expected_max = max_concurrent_reads.load();
-      while (current > expected_max && !max_concurrent_reads.compare_exchange_weak(expected_max, current)) {
-      }
-      std::this_thread::sleep_for(10ms);
-      --active_reads;
-      mtx.unlock_shared();
-    });
-  }
+  auto test = [&]() {
+    // for sync
+    std::mutex mu;
+    std::condition_variable cv;
+    std::vector<std::thread> threads;
+    threads.reserve(num_threads);
+    for (int i = 0; i < num_threads; i++) {
+      threads.emplace_back([&, i]() {
+        mtx.lock_shared();
+        int current = ++active_reads;
+        int expected_max = max_concurrent_reads.load();
+        while (current > expected_max && !max_concurrent_reads.compare_exchange_weak(expected_max, current)) {
+        }
+        std::this_thread::sleep_for(10ms);
+        {
+          std::unique_lock lk{mu};
+          cv.wait(lk, [&]() { return max_concurrent_reads == num_threads; });
+          cv.notify_all();
+        }
+        --active_reads;
+        mtx.unlock_shared();
+      });
+    }
 
-  for (auto& t : threads) {
-    t.join();
+    for (auto& t : threads) {
+      t.join();
+    }
+  };
+
+  auto status = std::async(std::launch::async, test);
+  auto s = status.wait_for(std::chrono::seconds(5));
+  if (s == std::future_status::timeout) {
+    FAIL() << "Test timed out — lock is likely mutually exclusive or deadlocked.";
   }
 
   EXPECT_EQ(max_concurrent_reads, num_threads);

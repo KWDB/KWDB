@@ -25,15 +25,20 @@
 package memo
 
 import (
+	"context"
 	"math"
 	"testing"
 
 	"gitee.com/kwbasedb/kwbase/pkg/settings/cluster"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/opt"
+	"gitee.com/kwbasedb/kwbase/pkg/sql/opt/cat"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/opt/constraint"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/opt/props"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/opt/testutils/testcat"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/sem/tree"
+	"gitee.com/kwbasedb/kwbase/pkg/sql/types"
+	"gitee.com/kwbasedb/kwbase/pkg/util/leaktest"
+	"github.com/stretchr/testify/require"
 )
 
 // Most of the functionality in statistics.go is tested by the data-driven
@@ -413,8 +418,82 @@ func TestComputeTSFiltersSelectivity(t *testing.T) {
 	)
 }
 
+// TestTSFillColumnStatistics checks that a filled column keeps the source
+// row-count estimates and does not reuse the source histogram. The histogram
+// is bound to the source column ID, so it remains valid only for that column.
+func TestTSFillColumnStatistics(t *testing.T) {
+	defer leaktest.AfterTest(t)()
+	for _, method := range []tree.FillType{tree.ExactFill, tree.PreviousFill, tree.NextFill, tree.CloserFill, tree.LinearFill, tree.ConstantFill} {
+		t.Run(tree.GetFillTypeString(method), func(t *testing.T) {
+			evalCtx := tree.MakeTestingEvalContext(cluster.MakeTestingClusterSettings())
+			defer evalCtx.Stop(context.Background())
+			catalog := testcat.New()
+			_, err := catalog.ExecuteDDL("CREATE TABLE fill_stats (ts TIMESTAMP, v INT)")
+			require.NoError(t, err)
+			var mem Memo
+			mem.Init(&evalCtx)
+			tn := tree.NewUnqualifiedTableName("fill_stats")
+			tabID := mem.Metadata().AddTable(catalog.Table(tn), tn)
+			source := tabID.ColumnID(1)
+			scan := mem.MemoizeScan(&ScanPrivate{Table: tabID, Cols: opt.MakeColSet(tabID.ColumnID(0), source)})
+			output := mem.Metadata().AddColumn("filled", types.Int)
+			var sb statisticsBuilder
+			sb.init(&evalCtx, mem.Metadata())
+			sourceStat := sb.colStat(opt.MakeColSet(source), scan)
+			sourceStat.DistinctCount, sourceStat.NullCount = 4, 40
+			sourceStat.Histogram = &props.Histogram{}
+			sourceStat.Histogram.Init(&evalCtx, source, []cat.HistogramBucket{{NumEq: 60, UpperBound: tree.NewDInt(10)}})
+			fill := mem.MemoizeTSFill(scan, &TSFillPrivate{
+				Method: int(method), SourceCols: opt.ColList{source}, OutputCols: opt.ColList{output},
+			})
+
+			// Original columns remain available below the final projection. Their
+			// distributions are unchanged, so their histograms must stay usable.
+			original := sb.colStat(opt.MakeColSet(source), fill)
+			require.Same(t, sourceStat.Histogram, original.Histogram)
+			filled := sb.colStat(opt.MakeColSet(output), fill)
+			require.True(t, filled.Cols.Equals(opt.MakeColSet(output)))
+			require.Nil(t, filled.Histogram, "a source-column histogram cannot describe a new output column")
+			// Counts remain estimates: fill success depends on ordering, bounds
+			// and runtime constants, none of which this statistic describes.
+			require.Equal(t, sourceStat.DistinctCount, filled.DistinctCount)
+			require.Equal(t, sourceStat.NullCount, filled.NullCount)
+			filled.NullCount = 0
+			require.Equal(t, float64(40), sourceStat.NullCount)
+			require.NotNil(t, sourceStat.Histogram)
+		})
+	}
+}
+
 func testFiltersSelectivity(t *testing.T, selectivity float64, expectedSelectivity float64) {
 	if math.Abs(selectivity-expectedSelectivity) > epsilon {
 		t.Fatalf("\nexpected: %f\nactual  : %f", expectedSelectivity, selectivity)
+	}
+}
+
+// A point predicate can normalize grouping keys into ConstAgg expressions.
+// The storage statistics iterator supports tag keys, but not metric ANY_NOT_NULL.
+func TestTSFillConstAggStatisticCompatibility(t *testing.T) {
+	defer leaktest.AfterTest(t)()
+	eval := tree.MakeTestingEvalContext(cluster.MakeTestingClusterSettings())
+	defer eval.Stop(context.Background())
+	var mem Memo
+	mem.Init(&eval)
+	for _, tc := range []struct {
+		name       string
+		columnType int
+		want       bool
+	}{
+		{"metric", opt.TSColNormal, false},
+		{"primary-tag", opt.TSColPrimaryTag, true},
+		{"tag", opt.TSColTag, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			col := mem.Metadata().AddColumn(tc.name, types.Int)
+			mem.Metadata().ColumnMeta(col).TSType = tc.columnType
+			variable := &VariableExpr{Col: col}
+			require.Equal(t, tc.want, mem.checkAggStatisticUsable(AggregationsExpr{{Agg: &ConstAggExpr{Input: variable}}}))
+			require.True(t, mem.checkAggStatisticUsable(AggregationsExpr{{Agg: &AvgExpr{Input: variable}}}))
+		})
 	}
 }

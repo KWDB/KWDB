@@ -267,7 +267,7 @@ func TestTSParseAndRequireString(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			datum, err := tree.TSParseAndRequireString("test_col", tt.typ, tt.str, ctx)
+			datum, err := tree.TSParseAndRequireString("test_col", tt.typ, tt.str, ctx, "UTC")
 			if tt.expectError {
 				require.Error(t, err)
 				require.Contains(t, err.Error(), tt.errMsg)

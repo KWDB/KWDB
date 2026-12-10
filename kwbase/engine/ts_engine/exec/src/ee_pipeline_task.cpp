@@ -10,6 +10,7 @@
 // MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 // See the Mulan PSL v2 for more details.
 
+#include <memory>
 #include "ee_pipeline_task.h"
 #include "ee_pipeline_group.h"
 #include "ee_processors.h"
