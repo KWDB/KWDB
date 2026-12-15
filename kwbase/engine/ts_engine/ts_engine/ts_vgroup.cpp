@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <algorithm>
 #include <sstream>
@@ -1275,7 +1276,6 @@ KStatus TsVGroup::GetBlockSpans(TSTableID table_id, uint32_t entity_id, KwTsSpan
 }
 
 KStatus TsVGroup::rollback(kwdbContext_p ctx, LogEntry* wal_log, bool from_chk) {
-  KStatus s;
   uint64_t lsn = wal_log->getLSN();
   if (from_chk) {
     lsn = wal_log->getOldLSN();
@@ -1497,11 +1497,11 @@ KStatus TsVGroup::ApplyWal(kwdbContext_p ctx, LogEntry* wal_log,
   switch (wal_log->getType()) {
     case WALLogType::INSERT: {
       auto insert_log = reinterpret_cast<InsertLogEntry*>(wal_log);
-      std::string p_tag;
+      // std::string p_tag;
       // tag or metrics
       if (insert_log->getTableType() == WALTableType::DATA) {
         auto log = reinterpret_cast<InsertLogMetricsEntry*>(wal_log);
-        p_tag = log->getPrimaryTag();
+        // p_tag = log->getPrimaryTag();
         return redoPut(ctx, log->getLSN(), log->getPayload());
       } else {
         auto log = reinterpret_cast<InsertLogTagsEntry*>(wal_log);
@@ -2069,7 +2069,6 @@ KStatus TsVGroup::redoPutTag(kwdbContext_p ctx, kwdbts::TS_OSN log_lsn, const TS
   if (s != KStatus::SUCCESS) {
     return s;
   }
-  uint8_t payload_data_flag = p.GetRowType();
   if (new_tag) {
     vgroup_id = GetVGroupID();
     s = tb_schema->AllocateEntityID(vgroup_id, entity_id);
@@ -2078,6 +2077,7 @@ KStatus TsVGroup::redoPutTag(kwdbContext_p ctx, kwdbts::TS_OSN log_lsn, const TS
       return FAIL;
     }
     // 1. Write tag data
+    uint8_t payload_data_flag = p.GetRowType();
     assert(payload_data_flag == DataTagFlag::DATA_AND_TAG || payload_data_flag == DataTagFlag::TAG_ONLY);
     std::shared_ptr<TsTableSchemaManager> tb_schema_manager;
     s = schema_mgr_->GetTableSchemaMgr(table_id, tb_schema_manager);
