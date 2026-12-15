@@ -47,3 +47,60 @@ GROUP BY t.workshop ORDER BY t.workshop;
 
 drop database rel_app cascade;
 drop database ts_app cascade;
+
+DROP DATABASE IF EXISTS prob_panic_rel CASCADE;
+DROP DATABASE IF EXISTS prob_panic_ts CASCADE;
+
+CREATE DATABASE prob_panic_rel;
+CREATE TABLE prob_panic_rel.device_info (
+    device_id INT PRIMARY KEY,
+    device_name VARCHAR(50),
+    workshop VARCHAR(30),
+    install_date DATE
+);
+INSERT INTO prob_panic_rel.device_info VALUES
+ (1,'注塑机A','一号车间','2023-01-10'),
+ (2,'空压机B','二号车间','2023-02-15'),
+ (3,'传送带C','一号车间','2023-03-20'),
+ (4,'冷却塔D','三号车间','2024-04-01');
+
+CREATE TS DATABASE prob_panic_ts;
+CREATE TABLE prob_panic_ts.sensor_data (
+    k_time TIMESTAMPTZ NOT NULL,
+    temperature FLOAT,
+    pressure FLOAT,
+    runtime FLOAT
+) TAGS (device_id INT NOT NULL) PRIMARY TAGS(device_id);
+
+INSERT INTO prob_panic_ts.sensor_data
+SELECT '2024-08-01 08:00:00+08'::timestamptz + (g.i || ' minutes')::interval,
+       (20.0 + d.dev * 5 + (g.i % 40))::float,
+       (0.5 + (d.dev % 5) / 10.0 + (g.i % 3) / 100.0)::float,
+       (10.0 + d.dev + (g.i % 10))::float,
+       d.dev
+FROM generate_series(1,300) AS g(i)
+CROSS JOIN (VALUES (1),(2),(3),(9)) AS d(dev);
+
+SELECT t.workshop, avg(t.avg_temp) AS workshop_avg FROM (
+   SELECT d.workshop, avg(s.temperature) AS avg_temp
+   FROM prob_panic_ts.sensor_data s
+   JOIN prob_panic_rel.device_info d ON s.device_id=d.device_id
+   GROUP BY d.workshop
+ ) t GROUP BY t.workshop ORDER BY t.workshop;
+
+SELECT t.device_id, avg(t.avg_temp) AS dev_avg FROM (
+   SELECT s.device_id, d.workshop, avg(s.temperature) AS avg_temp
+   FROM prob_panic_ts.sensor_data s
+   JOIN prob_panic_rel.device_info d ON s.device_id=d.device_id
+   GROUP BY s.device_id, d.workshop
+ ) t GROUP BY t.device_id ORDER BY t.device_id;
+
+SELECT t.workshop, t.device_id, avg(t.avg_temp) AS avg_temp FROM (
+   SELECT s.device_id, d.workshop, avg(s.temperature) AS avg_temp
+   FROM prob_panic_ts.sensor_data s
+   JOIN prob_panic_rel.device_info d ON s.device_id=d.device_id
+   GROUP BY s.device_id, d.workshop
+ ) t GROUP BY t.workshop, t.device_id ORDER BY t.workshop, t.device_id;
+
+drop database prob_panic_rel cascade;
+drop database prob_panic_ts cascade;

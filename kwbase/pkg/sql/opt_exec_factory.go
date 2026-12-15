@@ -3272,7 +3272,7 @@ func (ef *execFactory) UpdatePlanColumns(blj *exec.Node) bool {
 func (ef *execFactory) UpdateGroupInput(input *exec.Node) exec.Node {
 	switch node := (*input).(type) {
 	case *batchLookUpJoinNode:
-		*input = node.right
+		*input = node.right.plan
 		return node
 
 	case *renderNode:

@@ -64,7 +64,8 @@ The following guide is only applicable for compiling and installing KWDB from so
 ### OS and Software Dependencies
 
 For building and running on Windows platform, please refer to [this document](https://gitee.com/kwdb/kwdb/blob/master/Windows_Build.md)
-KWDB supports installation and deployment on Linux operating systems. The table below lists the software dependencies required for compiling and running KWDB.
+
+For installation and deployment on Linux operating systems, the table below lists the software dependencies required for compiling and running KWDB.
 
 **Compilation Dependencies:**
 

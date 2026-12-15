@@ -60,7 +60,8 @@ KWDB 支持用户根据需求选择二进制安装包、容器和源码安装 KW
 ### 操作系统和软件依赖
 
 Windows 平台的编译和运行请参照[这个文档](https://gitee.com/kwdb/kwdb/blob/master/Windows_Build.md)
-KWDB 支持在 Linux 操作系统进行安装部署，下表列出了编译和运行 KWDB 所需的软件依赖。
+
+对于在 Linux 操作系统进行编译和运行 KWDB，下表列出了编译和运行所需的软件依赖。
 
 **编译依赖：**
 
