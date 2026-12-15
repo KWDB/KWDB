@@ -46,10 +46,10 @@ static struct sigaction kOldSigactions[EXCEPTION_SIGNAL_CNT];
 
 #ifdef OS_LINUX
 extern void DumpThreadBacktraceToFile(int fd);
-extern char* AppendLiteral(char* cursor, char* end, const char* text);
-extern char* AppendUInt64(char* cursor, char* end, uint64_t value);
-extern char* AppendPtr(char* cursor, char* end, uintptr_t ptr_value);
-extern char* AppendInt32(char* cursor, char* end, int32_t value);
+extern char* AppendLiteral(char* cursor, const char* end, const char* text);
+extern char* AppendUInt64(char* cursor, const char* end, uint64_t value);
+extern char* AppendPtr(char* cursor, const char* end, uintptr_t ptr_value);
+extern char* AppendInt32(char* cursor, const char* end, int32_t value);
 #endif
 
 static int FastSecondToDate(const time_t& unix_sec, struct tm* tm, int time_zone) {
