@@ -11,6 +11,7 @@
 
 #include <map>
 #include <memory>
+#include <numeric>
 #include <list>
 #include <utility>
 #include <string>
@@ -30,11 +31,7 @@
 namespace kwdbts {
 
 TsTableImpl::~TsTableImpl() {
-  // todo(liangbo01)  no implemented.
-  // if (table_dropped_.load()) {
-  //   table_schema_mgr_->RemoveAll();
-  //   // metric data cannot remove now, clear by vacuum.
-  // }
+  // no need do anything, table drop using delay delete mechanism.
 }
 
 KStatus TsTableImpl::PutData(kwdbContext_p ctx, TsVGroup* v_group, TsRawPayload& p,
@@ -52,7 +49,6 @@ KStatus TsTableImpl::PutData(kwdbContext_p ctx, TsVGroup* v_group, TsRawPayload&
   auto primary_key = p.GetPrimaryTag();
   auto s = v_group->PutData(ctx, table_schema_mgr_, mtr_id, &primary_key, entity_id, p, write_wal);
   if (s != KStatus::SUCCESS) {
-    // todo(liangbo01) if failed. should we need rollback all inserted data?
     LOG_ERROR("putdata failed. table id[%lu], group id[%u]", table_id_, v_group->GetVGroupID());
     return s;
   }
@@ -212,8 +208,8 @@ KStatus TsTableImpl::GetTagListByRowNum(kwdbContext_p ctx, const std::vector<Ent
       }
       if (UNLIKELY(batch == nullptr)) {
         LOG_WARN("GetTagBatchRecord result is nullptr, skip this col[%u]", col_idx);
-        Batch* batch = new(std::nothrow) kwdbts::TagBatch(0, nullptr, 1);
-        res->push_back(idx, batch);
+        Batch* batch_null = new(std::nothrow) kwdbts::TagBatch(0, nullptr, 1);
+        res->push_back(idx, batch_null);
         continue;
       }
       res->push_back(idx, batch);
@@ -430,7 +426,9 @@ KStatus TsTableImpl::CheckAndAddSchemaVersion(kwdbContext_p ctx, const KTableKey
   char* error;
   size_t data_len = 0;
   char* data = GetTableMetaByVersion(table_id, version, &data_len, &error);
-  Defer defer{[&]() { free(data); }};
+  Defer defer{[&]() {
+    free(data);
+  }};
   if (error != nullptr) {
     LOG_ERROR("GetTableMetaByVersion failed. msg: %s", error);
     free(error);
@@ -666,7 +664,6 @@ KStatus TsTableImpl::GetAvgTableRowSize(kwdbContext_p ctx, uint64_t* row_size) {
       row_length += col.size;
     }
   }
-  // todo(liangbo01): make precise estimate if needed.
   *row_size = row_length;
   return KStatus::SUCCESS;
 }
@@ -878,10 +875,10 @@ KStatus TsTableImpl::GetEntityIdByNorKeys(kwdbContext_p ctx, std::shared_ptr<Tag
       }
     }
     result_scan_tag_infos = tag_version_object->getIncludeDroppedSchemaInfos();
-    uint32_t tag_size = 0;
-    for (auto id : src_scan_tags_idx) {
-      tag_size += result_scan_tag_infos[id].m_size;
-    }
+    uint32_t tag_size = std::accumulate(src_scan_tags_idx.begin(), src_scan_tags_idx.end(), 0,
+      [&](uint32_t acc, uint32_t id) {
+      return acc + result_scan_tag_infos[id].m_size;
+    });
     kwdbts::ResultSet res;
     for (int rownum = 1; rownum <= entity_tag_bt->size(); rownum++) {
       entity_tag_bt->getColumnsByRownum(rownum, src_scan_tags_idx, result_scan_tag_infos, &res);
@@ -949,7 +946,7 @@ KStatus TsTableImpl::getPTagsByHashSpan(kwdbContext_p ctx, const HashIdSpan& has
         primary_tags->emplace_back(primary_tag);
       }
     }
-    return true;
+    return KStatus::SUCCESS;
   });
   return KStatus::SUCCESS;
 }
@@ -1067,7 +1064,6 @@ KStatus TsTableImpl::DeleteMetricByTag(kwdbContext_p ctx, const std::vector<uint
                        tag_part_table->primaryTagSize());
     primary_tags.emplace_back(primary_tag);
   }
-  KStatus status;
   for (int i = 0; i < primary_tags.size(); i++) {
     if (DeleteData(ctx, range_group_ids[i], primary_tags[i], ts_spans, &loop_count, mtr_id, osn) != KStatus::SUCCESS) {
       LOG_ERROR("Failed to DeleteData with range_group_id[%lu].", range_group_ids[i])
