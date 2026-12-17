@@ -117,8 +117,8 @@ KStatus BaseAggregator::ResolveAggFuncs(kwdbContext_p ctx) {
           break;
         }
         k_uint32 tsIdx = agg.col_idx(1);
-        k_int64 time = agg.timestampconstant(0);
-        agg_func = AggregateFuncFactory::CreateLast(param_.aggs_[i]->get_storage_type(), i, argIdx, len, tsIdx, time);
+        k_int64 time_cur = agg.timestampconstant(0);
+        agg_func = AggregateFuncFactory::CreateLast(param_.aggs_[i]->get_storage_type(), i, argIdx, len, tsIdx, time_cur);
         break;
       }
       case Sumfunctype::LASTTS: {
@@ -127,9 +127,9 @@ KStatus BaseAggregator::ResolveAggFuncs(kwdbContext_p ctx) {
         if (agg.col_idx_size() > 1) {
           tsIdx = agg.col_idx(1);
         }
-        k_int64 time = agg.timestampconstant(0);
+        k_int64 time_cur = agg.timestampconstant(0);
         k_uint32 len = fixLength(input_fields[tsIdx]->get_storage_length());
-        agg_func = AggregateFuncFactory::CreateLastTS(i, argIdx, len, tsIdx, time);
+        agg_func = AggregateFuncFactory::CreateLastTS(i, argIdx, len, tsIdx, time_cur);
         break;
       }
       case Sumfunctype::LAST_ROW: {
@@ -537,16 +537,14 @@ HashAggregateOperator::~HashAggregateOperator() {
 
 EEIteratorErrCode HashAggregateOperator::Init(kwdbContext_p ctx) {
   EnterFunc();
-  EEIteratorErrCode code = EEIteratorErrCode::EE_ERROR;
-  code = BaseAggregator::Init(ctx);
-  if (EEIteratorErrCode::EE_OK != code) {
+  if (const EEIteratorErrCode code = BaseAggregator::Init(ctx); EEIteratorErrCode::EE_OK != code) {
     Return(code);
   }
   std::vector<roachpb::DataType> group_types;
   std::vector<k_uint32> group_lens;
   std::vector<bool> group_allow_null;
-  std::vector<Field*>& input_fields = childrens_[0]->OutputFields();
-  for (auto& col : group_cols_) {
+  const std::vector<Field*>& input_fields = childrens_[0]->OutputFields();
+  for (const auto& col : group_cols_) {
     group_lens.push_back(input_fields[col]->get_storage_length());
     group_types.push_back(input_fields[col]->get_storage_type());
     group_allow_null.push_back(input_fields[col]->is_allow_null());
@@ -563,19 +561,17 @@ EEIteratorErrCode HashAggregateOperator::Init(kwdbContext_p ctx) {
 
 EEIteratorErrCode HashAggregateOperator::Start(kwdbContext_p ctx) {
   EnterFunc();
-  EEIteratorErrCode code = EEIteratorErrCode::EE_ERROR;
 
   // set current offset
   cur_offset_ = offset_;
 
-  code = childrens_[0]->Start(ctx);
+  EEIteratorErrCode code = childrens_[0]->Start(ctx);
   if (EEIteratorErrCode::EE_OK != code) {
     Return(code);
   }
 
   // aggregation calculation for all data from sub operators
-  KStatus ret = accumulateRows(ctx);
-  if (ret != KStatus::SUCCESS) {
+  if (const KStatus ret = accumulateRows(ctx); ret != KStatus::SUCCESS) {
     code = EEIteratorErrCode::EE_ERROR;
   }
 
@@ -590,7 +586,7 @@ EEIteratorErrCode HashAggregateOperator::Next(kwdbContext_p ctx,
     Return(EEIteratorErrCode::EE_END_OF_RECORD);
   }
   KWThdContext *thd = current_thd;
-  auto start = std::chrono::high_resolution_clock::now();
+  const auto start = std::chrono::high_resolution_clock::now();
   if (nullptr == chunk) {
     // init data chunk
     chunk = std::make_unique<DataChunk>(output_col_info_, output_col_num_);
@@ -613,7 +609,7 @@ EEIteratorErrCode HashAggregateOperator::Next(kwdbContext_p ctx,
                            floatPrec_,
                            thd,
                            chunk);
-  auto end = std::chrono::high_resolution_clock::now();
+  const auto end = std::chrono::high_resolution_clock::now();
   fetcher_.Update(0, (end - start).count(), chunk->Count() * chunk->RowSize(), 0, 0, chunk->Count());
 
   if (0 == chunk->Count()) {
@@ -635,8 +631,7 @@ KStatus HashAggregateOperator::accumulateBatch(kwdbContext_p ctx,
     size_t hash_val;
     k_bool is_used;
     k_bool is_abandoned;
-    KStatus ret = ht_->FindOrCreateGroupsAndAddTuple(chunk, line, group_cols_, agg_ptr, &hash_val, &is_used, &is_abandoned);
-    if (ret != KStatus::SUCCESS) {
+    if (const KStatus ret = ht_->FindOrCreateGroupsAndAddTuple(chunk, line, group_cols_, agg_ptr, &hash_val, &is_used, &is_abandoned); ret != KStatus::SUCCESS) {
       Return(ret);
     }
     if (!is_used) {
@@ -696,9 +691,8 @@ KStatus HashAggregateOperator::accumulateRows(kwdbContext_p ctx) {
   }
 
   // Queries like `SELECT MAX(n) FROM t` expect a row of NULLs if nothing was aggregated.
-  auto start = std::chrono::high_resolution_clock::now();
+  const auto start = std::chrono::high_resolution_clock::now();
   if (ht_->Empty() && group_cols_.empty()) {
-    // retrun NULL
     k_uint64 loc;
     k_bool is_used;
     ht_->CreateNullGroups(&loc, &is_used);
@@ -718,7 +712,7 @@ KStatus HashAggregateOperator::accumulateRows(kwdbContext_p ctx) {
     }
     ht_->UpdateAggEffectiveWidth(CalculateAggEffectiveWidth(agg_ptr));
   }
-  auto end = std::chrono::high_resolution_clock::now();
+  const auto end = std::chrono::high_resolution_clock::now();
   fetcher_.Update(0, (end - start).count(), 0, 0, 0, 0);
 
   Return(KStatus::SUCCESS);
@@ -727,15 +721,13 @@ KStatus HashAggregateOperator::accumulateRows(kwdbContext_p ctx) {
 KStatus HashAggregateOperator::getAggResults(kwdbContext_p ctx,
                                              DataChunkPtr& results) {
   EnterFunc();
-  k_uint32 BATCH_SIZE = results->Capacity();
+  const k_uint32 BATCH_SIZE = results->Capacity();
 
   // row indicates indicates the row position inserted into the current
   // DataChunk
   k_uint32 row = 0;
   while (true) {
-    DatumPtr ptr = ht_->NextLine();
-
-    if (ptr == nullptr) {
+    if (DatumPtr ptr = ht_->NextLine(); ptr == nullptr) {
       // load from disk
       if (ht_->Combine(&funcs_, agg_null_offset_) != KStatus::SUCCESS) {
         Return(KStatus::FAIL);
@@ -747,8 +739,7 @@ KStatus HashAggregateOperator::getAggResults(kwdbContext_p ctx,
     }
     // filter
     if (nullptr != having_filter_) {
-      k_int64 ret = having_filter_->ValInt();
-      if (0 == ret) {
+      if (const k_int64 ret = having_filter_->ValInt(); 0 == ret) {
         ++total_read_row_;
         continue;
       }
@@ -871,7 +862,7 @@ EEIteratorErrCode OrderedAggregateOperator::Init(kwdbContext_p ctx) {
 
 EEIteratorErrCode OrderedAggregateOperator::Start(kwdbContext_p ctx) {
   EnterFunc();
-  EEIteratorErrCode code = childrens_[0]->Start(ctx);
+  const EEIteratorErrCode code = childrens_[0]->Start(ctx);
   // set current offset
   cur_offset_ = offset_;
   Return(code);
