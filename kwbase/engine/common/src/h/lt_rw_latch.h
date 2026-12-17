@@ -64,7 +64,7 @@ struct KLS_rwlock {
   bool           m_writer;
 public:
   KLS_rwlock() = delete;
-  KLS_rwlock(rwlatch_id_t id) : m_rw_id(id) {
+  explicit KLS_rwlock(const rwlatch_id_t id) : m_rw_id(id) {
     m_last_written = 0;
     m_last_read = 0;
     m_readers = 0;
@@ -73,8 +73,7 @@ public:
     m_rwlatch_stat.m_wait_stat.reset();
     m_rwlatch_stat.m_wrlock_stat.reset();
   }
-  ~KLS_rwlock() {
-  }
+  ~KLS_rwlock() = default;
 };
 
 struct  KRWLatch {
@@ -85,7 +84,7 @@ struct  KRWLatch {
 
 public:
   KRWLatch() = delete;
-  KRWLatch(rwlatch_id_t id);
+  explicit KRWLatch(rwlatch_id_t id);
 
   ~KRWLatch() {
     pthread_rwlock_destroy(&m_rw_lock);

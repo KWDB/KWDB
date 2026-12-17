@@ -268,14 +268,14 @@ void demangle(const char* symbol, char* buffer, size_t buffer_size) {
 }
 #endif
 
-char* AppendLiteral(char* cursor, char* end, const char* text) {
+char* AppendLiteral(char* cursor, const char* end, const char* text) {
   while (*text != '\0' && cursor < end) {
     *cursor++ = *text++;
   }
   return cursor;
 }
 
-char* AppendUInt64(char* cursor, char* end, uint64_t value) {
+char* AppendUInt64(char* cursor, const char* end, uint64_t value) {
   char digits[32];
   size_t len = 0;
   do {
@@ -288,7 +288,7 @@ char* AppendUInt64(char* cursor, char* end, uint64_t value) {
   return cursor;
 }
 
-char* AppendInt32(char* cursor, char* end, int32_t value) {
+char* AppendInt32(char* cursor, const char* end, int32_t value) {
   bool is_negative = false;
   uint64_t num;
   if (value < 0) {
@@ -300,7 +300,7 @@ char* AppendInt32(char* cursor, char* end, int32_t value) {
   return AppendUInt64(cursor, end, num);
 }
 
-char* AppendPtr(char* cursor, char* end, uintptr_t ptr_value) {
+char* AppendPtr(char* cursor, const char* end, uintptr_t ptr_value) {
   const char hex_digits[] = "0123456789abcdef";
   const int ptr_bytes = sizeof(ptr_value);
   int cur_offset = 0;
