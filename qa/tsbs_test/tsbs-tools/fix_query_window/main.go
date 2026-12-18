@@ -11,7 +11,7 @@
 
 // Source: vendored from perf_pipeline
 // (ssh://git@10.110.105.65:2233/kaiwuDB-Developer/perf_pipeline.git,
-// tsbs_pipline/pipe-scripts/tsbs-tools/fix_query_window, commit 91e137f20e6614e00911d4e815a7f7cf1d1b3c7b).
+// tsbs_pipeline/pipe-scripts/tsbs-tools/fix_query_window, commit 91e137f20e6614e00911d4e815a7f7cf1d1b3c7b).
 // The -start fixed-start mode (each full-range query keeps its own duration
 // and starts at QUERY_FIXED_WINDOW_START) is an intentional KWDB extension;
 // upstream only aligns every query to the first query's random window. Keep
