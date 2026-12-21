@@ -479,7 +479,7 @@ func (c *cascader) addRowDeleter(
 		return Deleter{}, Fetcher{}, err
 	}
 
-	// Create the row fetcher that will retrive the rows and columns needed for
+	// Create the row fetcher that will retrieve the rows and columns needed for
 	// deletion.
 	var valNeededForCol util.FastIntSet
 	valNeededForCol.AddRange(0, len(rowDeleter.FetchCols)-1)
@@ -545,7 +545,7 @@ func (c *cascader) addRowUpdater(
 		return Updater{}, Fetcher{}, err
 	}
 
-	// Create the row fetcher that will retrive the rows and columns needed for
+	// Create the row fetcher that will retrieve the rows and columns needed for
 	// deletion.
 	var valNeededForCol util.FastIntSet
 	valNeededForCol.AddRange(0, len(rowUpdater.FetchCols)-1)
