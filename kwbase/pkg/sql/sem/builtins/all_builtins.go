@@ -50,6 +50,9 @@ func init() {
 	initGeneratorBuiltins()
 	initPGBuiltins()
 	initPubAndSubBuiltins()
+	initMLBuiltins()
+	initMLTrainingPipelineBuiltins()
+	initMLJobBuiltins()
 
 	AllBuiltinNames = make([]string, 0, len(builtins))
 	AllAggregateBuiltinNames = make([]string, 0, len(aggregates))

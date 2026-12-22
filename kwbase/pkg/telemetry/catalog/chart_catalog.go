@@ -45,6 +45,20 @@ package catalog
 
 var charts = []sectionDescription{
 	{
+		Organization: [][]string{{SQLLayer, "ML Predictions"}},
+		Charts: []chartDescription{
+			{
+				Title:   "ML Predictions",
+				Metrics: []string{"ml.predict.total.count", "ml.predict.success.count"},
+			},
+			{
+				Title:   "ML Predict Response Latency",
+				Metrics: []string{"ml.predict.response.latency"},
+			},
+		},
+	},
+	{
+
 		Organization: [][]string{{SQLLayer, "SQL attribute"}},
 		Charts: []chartDescription{
 			{

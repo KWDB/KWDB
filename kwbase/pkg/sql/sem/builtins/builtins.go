@@ -114,6 +114,7 @@ const (
 	categoryReplication   = "Replication"
 	categoryGEO           = "Geometry"
 	categoryPubAndSub     = "Pub and Sub"
+	categoryML            = "Machine learning"
 )
 
 func categorizeType(t *types.T) string {
