@@ -119,3 +119,23 @@ insert into test_function_2.t1 values ('2023-04-10 08:04:19.783',666666660000,50
 
 select e7,encode(e7,'hex') from test_function_2.t1 order by k_timestamp;
 drop database test_function_2;
+
+create database test;
+use test;
+CREATE TABLE test_replace (
+                              id INT PRIMARY KEY,
+                              s VARCHAR(30)
+);
+
+INSERT INTO test_replace VALUES
+                             (1, 'abc'),
+                             (2, 'hello'),
+                             (3, '中文'),
+                             (4, ''),
+                             (5, NULL);
+
+SELECT id, s,
+       replace(s, '', '-') AS result
+FROM test_replace
+ORDER BY id;
+drop database test cascade;

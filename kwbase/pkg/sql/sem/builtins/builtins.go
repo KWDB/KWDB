@@ -1398,8 +1398,10 @@ var builtins = map[string]builtinDefinition{
 				// Reserve memory for the largest possible result.
 				var maxResultLen int64
 				if len(from) == 0 {
-					// Replacing the empty string causes len(input)+1 insertions.
-					maxResultLen = int64(len(input) + (len(input)+1)*len(to))
+					if len(input) > maxAllocatedStringSize {
+						return nil, errStringTooLarge
+					}
+					return tree.NewDString(input), nil
 				} else if len(from) < len(to) {
 					// Largest result is if input is [from] repeated over and over.
 					maxResultLen = int64(len(input) / len(from) * len(to))

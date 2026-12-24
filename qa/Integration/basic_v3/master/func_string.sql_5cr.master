@@ -524,3 +524,33 @@ INSERT 1
 (15 rows)
 > drop database test_function_2;
 DROP DATABASE
+> create database test;
+CREATE DATABASE
+> use test;
+SET
+> CREATE TABLE test_replace (
+                              id INT PRIMARY KEY,
+                              s VARCHAR(30)
+);
+CREATE TABLE
+> INSERT INTO test_replace VALUES
+                             (1, 'abc'),
+                             (2, 'hello'),
+                             (3, '中文'),
+                             (4, ''),
+                             (5, NULL);
+INSERT 5
+> SELECT id, s,
+       replace(s, '', '-') AS result
+FROM test_replace
+ORDER BY id;
+  id |   s   | result
+-----+-------+---------
+   1 | abc   | abc
+   2 | hello | hello
+   3 | 中文  | 中文
+   4 |       |
+   5 | NULL  | NULL
+(5 rows)
+> drop database test cascade;
+DROP DATABASE
