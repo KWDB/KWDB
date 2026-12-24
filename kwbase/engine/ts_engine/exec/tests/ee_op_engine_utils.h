@@ -43,6 +43,7 @@ void CloseTestTsEngine(kwdbContext_p ctx) {
     delete ts_engine;
   }
   KWDBDynamicThreadPool::GetThreadPool().Stop();
+  KWDBDynamicThreadPool::Destroy();
 }
 
 void CreateTableAndPrepareData(kwdbContext_p ctx_, TSTableID table_id, roachpb::CreateTsTable pb_meta,

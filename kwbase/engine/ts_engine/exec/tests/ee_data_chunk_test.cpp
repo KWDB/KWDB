@@ -1248,16 +1248,13 @@ TEST_F(TestDataChunk, TestInsertEntities) {
   DataChunkPtr chunk = std::make_unique<kwdbts::DataChunk>(col_info, col_num, total_sample_rows);
   ASSERT_EQ(chunk->Initialize(), true);
 
-  // For a complete test, we would need a mock TagRowBatch implementation
-  // This is a basic test to verify the method can be called
-  // Note: InsertEntities requires a TagRowBatch, which we don't have a mock for
-  // So we'll just test that the method exists and can be called with a nullptr
-  // This will likely fail, but it's better than not testing at all
-  
-  // Test GetEntityIndex (will return default-constructed EntityResultIndex)
+  TagRowBatch row_batch;
+  row_batch.entity_indexs_.push_back(EntityResultIndex(1, 2, 3));
+  row_batch.SetPipeEntityNum(ctx, 1);
+  ASSERT_EQ(chunk->InsertEntities(&row_batch), KStatus::SUCCESS);
+
   EntityResultIndex& index = chunk->GetEntityIndex(0);
-  // Just verify we can access the index without crashing
-  (void)index;
+  EXPECT_TRUE(index.equalsWithoutMem(EntityResultIndex(1, 2, 3)));
 }
 
 TEST_F(TestDataChunk, TestComputeRowSize) {
@@ -1838,13 +1835,13 @@ TEST_F(TestDataChunk, TestInsertEntitiesAndGetEntityIndex) {
   DataChunkPtr chunk = std::make_unique<kwdbts::DataChunk>(col_info, col_num, total_sample_rows);
   ASSERT_EQ(chunk->Initialize(), true);
 
-  // For a complete test, we would need a mock TagRowBatch implementation
-  // This is a basic test to verify the methods exist and can be called
+  TagRowBatch row_batch;
+  row_batch.entity_indexs_.push_back(EntityResultIndex(1, 2, 3));
+  row_batch.SetPipeEntityNum(ctx, 1);
+  ASSERT_EQ(chunk->InsertEntities(&row_batch), KStatus::SUCCESS);
 
-  // Test GetEntityIndex (will return default-constructed EntityResultIndex)
   EntityResultIndex& index = chunk->GetEntityIndex(0);
-  // Just verify we can access the index without crashing
-  (void)index;
+  EXPECT_TRUE(index.equalsWithoutMem(EntityResultIndex(1, 2, 3)));
 }
 
 TEST_F(TestDataChunk, TestInsertDataWithVectorFields) {

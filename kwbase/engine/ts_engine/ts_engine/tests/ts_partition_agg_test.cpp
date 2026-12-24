@@ -91,11 +91,10 @@ class TestPartitionAgg : public TsEngineTestBase {
  public:
   void SetUp() override {
     InitContext();
-    KWDBDynamicThreadPool::GetThreadPool().Init(8, ctx_);
   }
 
   void TearDown() override {
-    KWDBDynamicThreadPool::GetThreadPool().Stop();
+    DestroyEngine();
   }
 
   TestPartitionAgg() {
@@ -534,4 +533,3 @@ TEST_F(TestPartitionAgg, basicPartitionAggDeleteAll) {
     ASSERT_EQ(vgroup->CalcPartitionAgg(), KStatus::SUCCESS);
   }
 }
-
