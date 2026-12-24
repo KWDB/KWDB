@@ -20,6 +20,7 @@
 #include "ee_field.h"
 #include "ee_field_agg.h"
 #include "ee_field_const.h"
+#include "ee_field_func_string.h"
 #include "ee_field_typecast.h"
 #include "ee_global.h"
 #include "ee_internal_type.h"
@@ -686,6 +687,49 @@ TEST_F(ParserWhiteBoxTest, ParserOperatorInHelpersAndFunctionsCoverExtraBranches
                                       &int_left, &int_right, {}, KFALSE, ""),
             nullptr);
   EXPECT_TRUE(EEPgErrorInfo::IsError());
+}
+
+TEST_F(ParserWhiteBoxTest, GetBitUsesLowBitFirstAndSecondArgumentAsIndex) {
+  FieldConstString scalar_bytes(roachpb::DataType::VARBINARY, "\x01\x82");
+  class BatchBytes : public FieldVarBlob {
+   public:
+    BatchBytes() : FieldVarBlob(0, roachpb::DataType::VARBINARY, 2) {
+      const k_uint16 length = 2;
+      memcpy(data_, &length, sizeof(length));
+      memcpy(data_ + sizeof(length), "\x01\x82", length);
+    }
+    char *get_ptr(RowBatch *) override { return data_; }
+
+   private:
+    char data_[sizeof(k_uint16) + 2];
+  } batch_bytes;
+
+  for (k_int64 index = 0; index < 16; ++index) {
+    SCOPED_TRACE(index);
+    FieldConstInt bit_index(roachpb::DataType::BIGINT, index, sizeof(k_int64));
+    FieldFuncGetBit scalar_get_bit(&scalar_bytes, &bit_index);
+    FieldFuncGetBit batch_get_bit(&batch_bytes, &bit_index);
+    const k_int64 expected = index == 0 || index == 9 || index == 15;
+    EXPECT_EQ(scalar_get_bit.ValInt(), expected);
+
+    char *result = batch_get_bit.get_ptr(nullptr);
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(*reinterpret_cast<k_int64 *>(result), expected);
+    EXPECT_FALSE(EEPgErrorInfo::IsError());
+  }
+
+  for (k_int64 index : {-1LL, 16LL, 1LL << 32}) {
+    SCOPED_TRACE(index);
+    FieldConstInt bit_index(roachpb::DataType::BIGINT, index, sizeof(k_int64));
+    FieldFuncGetBit scalar_get_bit(&scalar_bytes, &bit_index);
+    FieldFuncGetBit batch_get_bit(&batch_bytes, &bit_index);
+    EXPECT_EQ(scalar_get_bit.ValInt(), 0);
+    EXPECT_EQ(EEPgErrorInfo::GetPgErrorInfo().code, ERRCODE_INVALID_PARAMETER_VALUE);
+    EEPgErrorInfo::ResetPgErrorInfo();
+    batch_get_bit.get_ptr(nullptr);
+    EXPECT_EQ(EEPgErrorInfo::GetPgErrorInfo().code, ERRCODE_INVALID_PARAMETER_VALUE);
+    EEPgErrorInfo::ResetPgErrorInfo();
+  }
 }
 
 TEST_F(ParserWhiteBoxTest, ParserFilterAndOperatorParserCoverExpressionBranches) {

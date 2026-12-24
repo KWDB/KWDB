@@ -830,57 +830,33 @@ Field *FieldFuncLength::field_to_copy() {
   return field;
 }
 
+static k_int64 GetByteBit(const String &bytes, k_int64 index) {
+  const k_int64 bit_count = 8 * static_cast<k_int64>(bytes.length_);
+  if (index < 0 || index >= bit_count) {
+    EEPgErrorInfo::SetPgErrorInfo(
+        ERRCODE_INVALID_PARAMETER_VALUE,
+        ("bit index " + std::to_string(index) + "out of valid range (0..)" + std::to_string(bit_count - 1))
+            .c_str());
+    return 0;
+  }
+  return (static_cast<unsigned char>(bytes.ptr_[index / 8]) >> (index % 8)) & 1;
+}
+
 char *FieldFuncGetBit::get_ptr(RowBatch *batch) {
-  intvalue_ = 0;
   char *ptr = args_[0]->get_ptr(batch);
-  if (ptr == nullptr) {
+  char *index_ptr = args_[1]->get_ptr(batch);
+  if (ptr == nullptr || index_ptr == nullptr) {
     EEPgErrorInfo::SetPgErrorInfo(ERRCODE_INVALID_TEXT_REPRESENTATION,
                                   "could not parse \"\" field get bit, get null value");
     return const_cast<char *>("");
   }
 
-  String s = args_[0]->ValStr(ptr);
-  std::string str = std::string(s.ptr_, s.length_);
-  std::vector<unsigned char> byteArray(str.begin(), str.end());
-  int index = args_[0]->ValInt(ptr);
-  // exceed array length
-  if (index < 0 || index >= 8 * byteArray.size()) {
-    EEPgErrorInfo::SetPgErrorInfo(
-        ERRCODE_INVALID_PARAMETER_VALUE,
-        ("bit index " + std::to_string(index) + "out of valid range (0..)" + std::to_string(8 * byteArray.size() - 1))
-            .c_str());
-    return reinterpret_cast<char *>(&intvalue_);
-  }
-  if ((byteArray[index / 8] & (1 << (8 - 1 - (index) % 8))) != 0) {
-    intvalue_ = 1;
-  }
-
+  intvalue_ = GetByteBit(args_[0]->ValStr(ptr), args_[1]->ValInt(index_ptr));
   return reinterpret_cast<char *>(&intvalue_);
 }
 
 k_int64 FieldFuncGetBit::ValInt() {
-  char *ptr = get_ptr();
-  if (ptr) {
-    return FieldFunc::ValInt(ptr);
-  } else {
-    String s = args_[0]->ValStr();
-    std::string str = std::string(s.ptr_, s.length_);
-    std::vector<unsigned char> byteArray(str.begin(), str.end());
-    int index = args_[0]->ValInt();
-    // exceed array length
-    if (index < 0 || index >= 8 * byteArray.size()) {
-      EEPgErrorInfo::SetPgErrorInfo(
-          ERRCODE_INVALID_PARAMETER_VALUE,
-          ("bit index " + std::to_string(index) + "out of valid range (0..)" +
-           std::to_string(8 * byteArray.size() - 1))
-              .c_str());
-      return 0;
-    }
-    if ((byteArray[index / 8] & (1 << (8 - 1 - (index) % 8))) != 0) {
-      return 1;
-    }
-    return 0;
-  }
+  return GetByteBit(args_[0]->ValStr(), args_[1]->ValInt());
 }
 
 k_double64 FieldFuncGetBit::ValReal() { return ValInt(); }
