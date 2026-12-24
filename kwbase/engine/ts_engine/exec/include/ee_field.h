@@ -624,7 +624,8 @@ class FieldFunc : public FieldFuncBase {
     ALL_FUNC,
     NOT_FUNC,
     DIFF_FUNC,
-    WINDOW_GROUP_FUNC
+    WINDOW_GROUP_FUNC,
+    SETBIT_FUNC
   };
 
   k_int64 ValInt() override {

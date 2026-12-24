@@ -160,6 +160,20 @@ class FieldFuncGetBit : public FieldFunc {
   k_int64 intvalue_{0};
 };
 
+class FieldFuncSetBit : public FieldFunc {
+ public:
+  explicit FieldFuncSetBit(const std::list<Field *> &args);
+  enum Functype functype() override { return SETBIT_FUNC; }
+
+  using FieldFunc::ValStr;
+  String ValStr() override;
+  char *get_ptr(RowBatch *batch) override;
+  Field *field_to_copy() override;
+
+ private:
+  std::string batch_value_;
+};
+
 class FieldFuncInitCap : public FieldFunc {
  public:
   explicit FieldFuncInitCap(Field *a) : FieldFunc(a) {

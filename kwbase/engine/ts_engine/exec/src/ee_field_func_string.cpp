@@ -897,6 +897,75 @@ Field *FieldFuncGetBit::field_to_copy() {
   return field;
 }
 
+FieldFuncSetBit::FieldFuncSetBit(const std::list<Field *> &args) : FieldFunc(args) {
+  sql_type_ = storage_type_ = roachpb::DataType::VARBINARY;
+  storage_len_ = args.front()->get_storage_length();
+  return_type_ = KWDBTypeFamily::BytesFamily;
+}
+
+static String SetByteBit(const String &bytes, k_int64 index, k_int64 value) {
+  if (value != 0 && value != 1) {
+    EEPgErrorInfo::SetPgErrorInfo(ERRCODE_INVALID_PARAMETER_VALUE, "new bit must be 0 or 1.");
+    return String();
+  }
+  const k_int64 bit_count = 8 * static_cast<k_int64>(bytes.length_);
+  if (index < 0 || index >= bit_count) {
+    const auto message = "bit index " + std::to_string(index) + " out of valid range (0.." +
+                         std::to_string(bit_count - 1) + ")";
+    EEPgErrorInfo::SetPgErrorInfo(ERRCODE_ARRAY_SUBSCRIPT_ERROR, message.c_str());
+    return String();
+  }
+
+  String result(bytes.length_);
+  if (!result.ptr_) {
+    EEPgErrorInfo::SetPgErrorInfo(ERRCODE_OUT_OF_MEMORY, "Insufficient memory");
+    return result;
+  }
+  result.copy_string(bytes);
+  auto &byte = reinterpret_cast<unsigned char *>(result.ptr_)[index / 8];
+  const unsigned int mask = 1u << (index % 8);
+  byte = (byte & ~mask) | (value ? mask : 0u);
+  return result;
+}
+
+String FieldFuncSetBit::ValStr() {
+  if (field_is_nullable()) {
+    return {nullptr, 0, true};
+  }
+  return SetByteBit(args_[0]->ValStr(), args_[1]->ValInt(), args_[2]->ValInt());
+}
+
+char *FieldFuncSetBit::get_ptr(RowBatch *batch) {
+  char *ptrs[3];
+  for (k_uint32 i = 0; i < 3; ++i) {
+    Field *arg = args_[i];
+    if (batch && arg->get_field_type() == FIELD_ITEM &&
+        batch->IsNull(arg->getColIdxInRs(), arg->get_column_type())) {
+      return nullptr;
+    }
+    ptrs[i] = arg->get_ptr(batch);
+    if (!ptrs[i]) {
+      return nullptr;
+    }
+  }
+  const auto bytes = args_[0]->get_field_type() == FIELD_CONSTANT ? args_[0]->ValStr()
+                                                                 : args_[0]->ValStr(ptrs[0]);
+  String result = SetByteBit(bytes, args_[1]->ValInt(ptrs[1]), args_[2]->ValInt(ptrs[2]));
+  if (!result.ptr_) {
+    return nullptr;
+  }
+  const auto length = static_cast<k_uint16>(result.length_);
+  batch_value_.assign(reinterpret_cast<const char *>(&length), sizeof(length));
+  batch_value_.append(result.ptr_, result.length_);
+  return batch_value_.data();
+}
+
+Field *FieldFuncSetBit::field_to_copy() {
+  auto *field = new FieldFuncSetBit({args_[0], args_[1], args_[2]});
+  field->table_ = table_;
+  return field;
+}
+
 char *FieldFuncInitCap::get_ptr(RowBatch *batch) {
   KStatus err = SUCCESS;
 

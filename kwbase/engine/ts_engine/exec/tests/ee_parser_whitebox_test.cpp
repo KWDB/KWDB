@@ -20,6 +20,7 @@
 #include "ee_field.h"
 #include "ee_field_agg.h"
 #include "ee_field_const.h"
+#include "ee_field_func_string.h"
 #include "ee_field_typecast.h"
 #include "ee_global.h"
 #include "ee_internal_type.h"
@@ -686,6 +687,60 @@ TEST_F(ParserWhiteBoxTest, ParserOperatorInHelpersAndFunctionsCoverExtraBranches
                                       &int_left, &int_right, {}, KFALSE, ""),
             nullptr);
   EXPECT_TRUE(EEPgErrorInfo::IsError());
+}
+
+TEST_F(ParserWhiteBoxTest, SetBitUpdatesOnlyTheSelectedBit) {
+  PostProcessSpec post;
+  InspectableBaseParser parser(&post, nullptr);
+  const std::string original("\x01\x82", 2);
+  FieldConstString bytes(roachpb::DataType::VARBINARY, original);
+  const struct {
+    k_int64 index;
+    k_int64 value;
+    const char *expected;
+    k_int32 error;
+  } cases[] = {
+      {7, 1, "\x81\x82", 0},
+      {9, 0, "\x01\x80", 0},
+      {0, 0, "\x00\x82", 0},
+      {15, 1, "\x01\x82", 0},
+      {-1, 0, nullptr, ERRCODE_ARRAY_SUBSCRIPT_ERROR},
+      {16, 1, nullptr, ERRCODE_ARRAY_SUBSCRIPT_ERROR},
+      {1LL << 32, 1, nullptr, ERRCODE_ARRAY_SUBSCRIPT_ERROR},
+      {0, 2, nullptr, ERRCODE_INVALID_PARAMETER_VALUE},
+  };
+  for (const auto &test : cases) {
+    SCOPED_TRACE(test.index);
+    FieldConstInt index(roachpb::DataType::BIGINT, test.index, sizeof(k_int64));
+    FieldConstInt value(roachpb::DataType::BIGINT, test.value, sizeof(k_int64));
+    std::unique_ptr<Field> field(parser.CallParserFuncOperator(ctx_, "set_bit", {&bytes, &index, &value}, KFALSE));
+    ASSERT_NE(field, nullptr);
+    const String scalar = field->ValStr();
+    EXPECT_EQ(EEPgErrorInfo::GetPgErrorInfo().code, test.error);
+    EEPgErrorInfo::ResetPgErrorInfo();
+    char *batch = field->get_ptr(nullptr);
+    EXPECT_EQ(EEPgErrorInfo::GetPgErrorInfo().code, test.error);
+    EEPgErrorInfo::ResetPgErrorInfo();
+    if (test.error == 0) {
+      ASSERT_NE(batch, nullptr);
+      const String batch_result = field->ValStr(batch);
+      ASSERT_EQ(scalar.length_, original.size());
+      ASSERT_EQ(batch_result.length_, original.size());
+      EXPECT_EQ(std::string(scalar.ptr_, scalar.length_), std::string(test.expected, original.size()));
+      EXPECT_EQ(std::string(batch_result.ptr_, batch_result.length_), std::string(test.expected, original.size()));
+    } else {
+      EXPECT_EQ(batch, nullptr);
+    }
+    const String unchanged = bytes.ValStr();
+    EXPECT_EQ(std::string(unchanged.ptr_, unchanged.length_), original);
+  }
+
+  FieldConstNull null_arg(roachpb::DataType::NULLVAL, 0);
+  FieldConstInt index(roachpb::DataType::BIGINT, 0, sizeof(k_int64));
+  FieldFuncSetBit field({&bytes, &index, &null_arg});
+  EXPECT_TRUE(field.ValStr().is_null_);
+  EXPECT_EQ(field.get_ptr(nullptr), nullptr);
+  EXPECT_FALSE(EEPgErrorInfo::IsError());
 }
 
 TEST_F(ParserWhiteBoxTest, ParserFilterAndOperatorParserCoverExpressionBranches) {
