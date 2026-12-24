@@ -826,7 +826,10 @@ var builtins = map[string]builtinDefinition{
 						pgcode.InvalidParameterValue, "field position %d must be greater than zero", field)
 				}
 
-				splits := strings.Split(text, sep)
+				splits := []string{text}
+				if sep != "" {
+					splits = strings.Split(text, sep)
+				}
 				if field > len(splits) {
 					return tree.NewDString(""), nil
 				}

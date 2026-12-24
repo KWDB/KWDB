@@ -59,3 +59,23 @@ select width_bucket(a,5,10,1) from db1.tb;
 
 drop database db1 cascade;
 drop database db cascade;
+
+create database d1;
+use d1;
+CREATE TABLE test_split_part (
+                                 id INT PRIMARY KEY,
+                                 s VARCHAR(30),
+                                 sep VARCHAR(10)
+);
+
+INSERT INTO test_split_part VALUES
+                                (1, 'abcdef', ''),
+                                (2, 'abc,def', ',');
+
+SELECT id,
+       s,
+       split_part(s, sep, 1) AS v1,
+       split_part(s, sep, 2) AS v2
+FROM test_split_part
+ORDER BY id;
+drop database d1 cascade;

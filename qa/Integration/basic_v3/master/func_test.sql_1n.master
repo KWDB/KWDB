@@ -110,3 +110,30 @@ SQLSTATE: 22003
 DROP DATABASE
 > drop database db cascade;
 DROP DATABASE
+> create database d1;
+CREATE DATABASE
+> use d1;
+SET
+> CREATE TABLE test_split_part (
+                                 id INT PRIMARY KEY,
+                                 s VARCHAR(30),
+                                 sep VARCHAR(10)
+);
+CREATE TABLE
+> INSERT INTO test_split_part VALUES
+                                (1, 'abcdef', ''),
+                                (2, 'abc,def', ',');
+INSERT 2
+> SELECT id,
+       s,
+       split_part(s, sep, 1) AS v1,
+       split_part(s, sep, 2) AS v2
+FROM test_split_part
+ORDER BY id;
+  id |    s    |   v1   | v2
+-----+---------+--------+------
+   1 | abcdef  | abcdef |
+   2 | abc,def | abc    | def
+(2 rows)
+> drop database d1 cascade;
+DROP DATABASE
