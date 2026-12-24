@@ -165,8 +165,8 @@ DROP TRIGGER
 > create trigger trig1 before delete on tt for each row begin delete from tt1 where a=old.a; end;
 CREATE TRIGGER
 > delete from tt where a='stest';
-ERROR: unsupported comparison operator: <int4> = <string>
-SQLSTATE: 22023
+ERROR: could not parse "stest" as type decimal
+SQLSTATE: 22P02
 > select * from tt;
    a  |  b
 ------+------

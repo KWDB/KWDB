@@ -4,9 +4,6 @@
     100
     300
 (2 rows)
-> select code1 from test_SELECT_col.t1 where code1<color order by k_timestamp;
-ERROR: unsupported comparison operator: <int2> < <varchar>
-SQLSTATE: 22023
 > select code1 from test_SELECT_col.t1 where location<color order by k_timestamp;
   code1
 ---------

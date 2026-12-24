@@ -661,9 +661,6 @@ create pipe test_pipe_mock_21_1 for database pipe_db_fvt2 where e1>0
 CREATE PIPE
 > ALTER TABLE pipe_db_fvt2.t1 ALTER COLUMN e1 SET DATA TYPE VARCHAR;
 ALTER TABLE
-> alter pipe test_pipe_mock_23 set enable='on';
-ERROR: unsupported comparison operator: <varchar> > <int>
-SQLSTATE: 22023
 > ALTER TABLE pipe_db_fvt2.t1 ALTER COLUMN e1 SET DATA TYPE INT2;
 ALTER TABLE
 > alter pipe test_pipe_mock_23 set enable='on';

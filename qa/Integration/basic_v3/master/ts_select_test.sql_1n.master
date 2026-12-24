@@ -146,8 +146,9 @@ INSERT 2
 -----+-----
 (0 rows)
 > select e1, e3 from test_ts.ts_table where e2||e1 = 1 group by e1, e3 having e1||e3 = 0;
-ERROR: unsupported comparison operator: <string> = <int>
-SQLSTATE: 22023
+  e1 | e3
+-----+-----
+(0 rows)
 > select e1 from test_ts.ts_table where e2<<1 = 1 group by e1 having e1>>1 = 2;
   e1
 ------
@@ -3026,8 +3027,9 @@ SQLSTATE: 22023
 -----+-----------
 (0 rows)
 > select e4, 46 from (select * from test_ts.ts_table) where e1||1=1 and e2<<1=1 group by e4, e6 having e4 < 2000000.01 and e6 like '%tes';
-ERROR: unsupported comparison operator: <string> = <int>
-SQLSTATE: 22023
+  e4 | ?column?
+-----+-----------
+(0 rows)
 > select sin(e4), length(e6) from (select * from test_ts.ts_table) where substring(e6, 1, 3)='tes' group by e4, e6 having e4 < 2000000.01 and e6 like '%tes' order by e4, e6;
   sin | length
 ------+---------
@@ -3069,8 +3071,9 @@ SQLSTATE: 22023
 -----+-----------
 (0 rows)
 > select e4, 46 from (select * from test_ts.ts_table) where e1||1=1 and e2<<1=1 group by e4, e6 having e4 < 2000000.01 and e6 like '%tes' order by e4 desc limit 10 offset 1;
-ERROR: unsupported comparison operator: <string> = <int>
-SQLSTATE: 22023
+  e4 | ?column?
+-----+-----------
+(0 rows)
 > select sin(e4), length(e6) from (select * from test_ts.ts_table) where substring(e6, 1, 3)='tes' group by e4, e6 having e4 < 2000000.01 and e6 like '%tes' order by e4 desc limit 10 offset 1;
   sin | length
 ------+---------
@@ -5700,8 +5703,9 @@ SQLSTATE: 22023
 -----+-----------
 (0 rows)
 > select e4, 46 from (select * from test_ts.ts_table) where e1||1=1 and e2<<1=1 group by e4, e6 having e4 < 2000000.01 and e6 like '%tes';
-ERROR: unsupported comparison operator: <string> = <int>
-SQLSTATE: 22023
+  e4 | ?column?
+-----+-----------
+(0 rows)
 > select sin(e4), length(e6) from (select * from test_ts.ts_table) where substring(e6, 1, 3)='tes' group by e4, e6 having e4 < 2000000.01 and e6 like '%tes' order by e4, e6;
   sin | length
 ------+---------
@@ -5743,8 +5747,9 @@ SQLSTATE: 22023
 -----+-----------
 (0 rows)
 > select e4, 46 from (select * from test_ts.ts_table) where e1||1=1 and e2<<1=1 group by e4, e6 having e4 < 2000000.01 and e6 like '%tes' order by e4 desc limit 10 offset 1;
-ERROR: unsupported comparison operator: <string> = <int>
-SQLSTATE: 22023
+  e4 | ?column?
+-----+-----------
+(0 rows)
 > select sin(e4), length(e6) from (select * from test_ts.ts_table) where substring(e6, 1, 3)='tes' group by e4, e6 having e4 < 2000000.01 and e6 like '%tes' order by e4 desc limit 10 offset 1;
   sin | length
 ------+---------

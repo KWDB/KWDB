@@ -6519,8 +6519,8 @@ func tryConvertOverloadedExprs(
 // applies.
 //
 // Implicit conversion is deliberately conservative:
-//   - constant operands are converted as well, so 'a' > 2 is a string
-//     comparison ('a' > '2') instead of an unsupported-comparison error;
+//   - it never applies when both operands are constants, so that expressions
+//     like 'a' > 2 keep their strict, error-reporting comparison semantics;
 //   - it never applies to tuple operands, since tuple comparison relies on
 //     strict arity and element type checks.
 //
@@ -6530,6 +6530,12 @@ func tryConvertOverloadComOp(
 	ctx *SemaContext, expr *ComparisonExpr,
 ) (_ TypedExpr, _ TypedExpr, _ *CmpOp) {
 	foldedOp, foldedLeft, foldedRight, switched, _ := foldComparisonExpr(expr.Operator, expr.Left, expr.Right)
+	// Keep strict comparison semantics for expressions where both operands
+	// are constants: implicit conversion only applies when at least one
+	// operand is not a constant.
+	if isConstant(foldedLeft) && isConstant(foldedRight) {
+		return nil, nil, nil
+	}
 	ops := CmpOps[foldedOp]
 	foldedTypLeft, leftErr := foldedLeft.TypeCheck(ctx, types.Any)
 	if leftErr != nil {

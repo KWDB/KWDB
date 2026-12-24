@@ -362,7 +362,7 @@ func (expr *BinaryExpr) TypeCheck(ctx *SemaContext, desired *types.T) (TypedExpr
 	if err != nil {
 		return nil, err
 	}
-	if len(fns) == 0 && expr.Operator == Concat {
+	if len(fns) == 0 && expr.Operator.isTypeConvertOp() {
 		convSubExprs, convFns := tryConvertOverloadedExprs(ctx, ops, typedSubExprs)
 		if len(convSubExprs) > 0 && len(convFns) > 0 {
 			typedSubExprs, fns = convSubExprs, convFns
@@ -735,6 +735,20 @@ func (expr *ComparisonExpr) TypeCheck(ctx *SemaContext, desired *types.T) (Typed
 			expr.Right,
 		)
 	}
+
+	// If no comparison operator overload matches the operand types directly,
+	// and the operator supports implicit type conversion, try to convert the
+	// operands so that a matching overload can be found. This is skipped when
+	// the operator has a sub-operator (e.g. SOME/ANY) or when the comparison is
+	// already known to be always null. tryConvertOverloadComOp returns nil if
+	// no conversion applies (e.g. both operands are constants), in which case
+	// the original error from typeCheckComparisonOp is preserved.
+	if fn == nil && expr.Operator.isTypeConvertOp() && !expr.Operator.hasSubOperator() && !alwaysNull {
+		if tmpLeftTyped, tmpRightTyped, tmpFn := tryConvertOverloadComOp(ctx, expr); tmpFn != nil {
+			leftTyped, rightTyped, fn, err = tmpLeftTyped, tmpRightTyped, tmpFn, nil
+		}
+	}
+
 	if err != nil {
 		return nil, err
 	}

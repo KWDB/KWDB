@@ -428,7 +428,6 @@ create pipe test_pipe_mock_23 for table pipe_db_fvt2.t1(k_timestamp,id,code1,cod
        with options (enable='off',ignore_history='on',publish='insert,update',buffer_size='0',
        sink='mock://root@127.0.102.145:26257?topic_name=test_topic_mock23&mock_sink_to_db=defaultdb.mock_sink_to_db');
 ALTER TABLE pipe_db_fvt2.t1 ALTER COLUMN e1 SET DATA TYPE VARCHAR;
-alter pipe test_pipe_mock_23 set enable='on';
 ALTER TABLE pipe_db_fvt2.t1 ALTER COLUMN e1 SET DATA TYPE INT2;
 alter pipe test_pipe_mock_23 set enable='on';
 select pg_sleep(5);

@@ -1161,7 +1161,7 @@ SQLSTATE: 0A000
 ERROR: unsupported conditions in update: unsupported filter expression
 SQLSTATE: 0A000
 > update update_tag.tb set t2 =null  where t1 = 'op9' and t4 = '11' and t8 = 'test测试！！！@TEST1' and t12 = 'vvvaa64_1';
-ERROR: unsupported comparison operator: <int2> = <string>
+ERROR: unsupported comparison operator: <bool> = <string>
 SQLSTATE: 22023
 > update update_tag.tb set t111 =null  where t1 = 1 and t4 = false and t8 = 'test测试！！！@TEST1' and t12 = 'vvvaa64_1';
 ERROR: column "t111" does not exist

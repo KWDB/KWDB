@@ -277,7 +277,19 @@ error (42803): column "k" must appear in the GROUP BY clause or be used in an ag
 build
 SELECT count(*) FROM kv GROUP BY s < 5
 ----
-error (22023): unsupported comparison operator: <string> < <int>
+project
+ ├── columns: count:5!null
+ └── group-by
+      ├── columns: count_rows:5!null column6:6
+      ├── grouping columns: column6:6
+      ├── project
+      │    ├── columns: column6:6
+      │    ├── scan kv
+      │    │    └── columns: k:1!null v:2 w:3 s:4
+      │    └── projections
+      │         └── s:4 < 5::STRING [as=column6:6]
+      └── aggregations
+           └── count-rows [as=count_rows:5]
 
 build
 SELECT count(*), k FROM kv GROUP BY k

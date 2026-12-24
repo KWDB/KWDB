@@ -75,8 +75,8 @@ SQLSTATE: 0A000
 ERROR: unsupported conditions found in the deletion operation: unsupported filter expression
 SQLSTATE: 0A000
 > delete from t4 where b = 's';
-ERROR: unsupported comparison operator: <int4> = <string>
-SQLSTATE: 22023
+ERROR: unsupported conditions found in the deletion operation: unsupported binary operator or expressions
+SQLSTATE: 0A000
 > delete from t4 where b = 1 and c ='k' and d = false and e =1;
 ERROR: unsupported conditions found in the deletion operation: unsupported binary operator or expressions
 SQLSTATE: 0A000

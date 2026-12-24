@@ -113,6 +113,7 @@ var _ operatorExpr = &IsOfTypeExpr{}
 // Operator is used to identify Operators; used in sql.y.
 type Operator interface {
 	operator()
+	isTypeConvertOp() bool
 }
 
 var _ Operator = UnaryOperator(0)
@@ -312,6 +313,23 @@ func StripParens(expr Expr) Expr {
 type ComparisonOperator int
 
 func (ComparisonOperator) operator() {}
+
+// return ComparisonOperator supporting implicit coercion
+var typeConvertComOpMap = map[ComparisonOperator]struct{}{
+	EQ: {},
+	LT: {},
+	GT: {},
+	LE: {},
+	GE: {},
+	NE: {},
+}
+
+func (i ComparisonOperator) isTypeConvertOp() bool {
+	if _, ok := typeConvertComOpMap[i]; ok {
+		return true
+	}
+	return false
+}
 
 // ComparisonExpr.Operator
 const (
@@ -1047,6 +1065,18 @@ type BinaryOperator int
 
 func (BinaryOperator) operator() {}
 
+// return BinaryOperator supporting implicit coercion
+var typeConvertBinOpMap = map[BinaryOperator]struct{}{
+	Concat: {},
+}
+
+func (i BinaryOperator) isTypeConvertOp() bool {
+	if _, ok := typeConvertBinOpMap[i]; ok {
+		return true
+	}
+	return false
+}
+
 // BinaryExpr.Operator
 const (
 	Bitand BinaryOperator = iota
@@ -1224,6 +1254,8 @@ func NewTypedAssignmentExpr(left, right TypedExpr, typ *types.T) *AssignmentExpr
 type UnaryOperator int
 
 func (UnaryOperator) operator() {}
+
+func (UnaryOperator) isTypeConvertOp() bool { return false }
 
 // UnaryExpr.Operator
 const (

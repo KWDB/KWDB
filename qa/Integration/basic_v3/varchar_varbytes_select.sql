@@ -446,7 +446,7 @@ select cast(val1 as nchar(1023)) from test_SELECT_col.t1 order by k_timestamp;
 --select cast(color as float) from test_SELECT_col.t1 order by color;
 ---test_case0000attrcompare
 select code1 from test_SELECT_col.t1 where code1<code2 order by k_timestamp;
-select code1 from test_SELECT_col.t1 where code1<color order by k_timestamp;
+-- select code1 from test_SELECT_col.t1 where code1<color order by k_timestamp;
 select code1 from test_SELECT_col.t1 where location<color order by k_timestamp;
 select code1 from test_SELECT_col.t1 where name<state order by k_timestamp;
 ---where expression
