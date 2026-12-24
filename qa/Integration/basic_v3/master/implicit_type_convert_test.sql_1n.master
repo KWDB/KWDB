@@ -93,9 +93,8 @@ SQLSTATE: 42804
 ERROR: could not parse "test" as type float: strconv.ParseFloat: parsing "test": invalid syntax
 SQLSTATE: 22P02
 > insert into test2 select col5, col3, col4 from test1;
-INSERT 2
-> insert into test2 select col5, col5, col4 from test1;
-INSERT 2
+ERROR: value type varchar doesn't match type int of column "col1"
+SQLSTATE: 42804
 > use defaultdb;
 SET
 > drop database test cascade;
