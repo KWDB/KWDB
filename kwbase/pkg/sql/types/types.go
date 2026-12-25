@@ -585,9 +585,10 @@ var CaseInsensitiveLocale = "en_us_u_ks_level2"
 
 // TypeConvertMap Get list of convertible types for the type
 var TypeConvertMap = map[Family][]Family{
-	StringFamily: {DecimalFamily, FloatFamily, IntFamily},
-	IntFamily:    {DecimalFamily, FloatFamily, StringFamily},
-	FloatFamily:  {DecimalFamily, StringFamily},
+	StringFamily:  {TimestampFamily, TimestampTZFamily},
+	IntFamily:     {DecimalFamily, FloatFamily, StringFamily},
+	FloatFamily:   {DecimalFamily, StringFamily},
+	DecimalFamily: {FloatFamily},
 }
 
 // Engine stands which engine support this type
