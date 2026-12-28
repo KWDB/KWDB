@@ -187,6 +187,11 @@ func (n *Dialer) dial(
 			return nil, ctxErr
 		}
 		err = errors.Wrapf(err, "failed to connect to n%d at %v", nodeID, addr)
+		// A fast rejection is not a new connection failure. Do not extend
+		// the breaker backoff or the peer's unhealthy window.
+		if errors.Cause(err) == circuit.ErrBreakerOpen {
+			return nil, err
+		}
 		if breaker != nil {
 			breaker.Fail(err)
 		}
