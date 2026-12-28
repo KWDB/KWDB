@@ -11,7 +11,7 @@ This document defines the minimum review quality bar for agent-generated or huma
 ## PR Title
 
 - Keep the title specific and scoped to the actual change.
-- Prefer a module hint when useful, for example `kwbase:`, `kwdbts2:`, `common:`, or `qa:`.
+- Prefer a module hint when useful, for example `kwbase:`, `ts_engine:`, `engine/common:`, or `qa:`.
 - If the change fixes a tracked defect or implements a tracked requirement, include the issue identifier in the description even if the title stays short.
 
 ## PR Description Should Include

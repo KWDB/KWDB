@@ -21,11 +21,12 @@ optional.
 - Some repository build/test flows assume the checkout path matches `.../src/gitee.com/kwbasedb`.
 - Some `kwbase` build/test flows still rely on `GO111MODULE=off`.
 - Main code areas:
-  - `common/`: shared C/C++ infrastructure such as logging, error handling, threading, tracing, and memory utilities
-  - `kwbase/`: Go-side SQL, KV, server, CLI, workload, and test utilities
-  - `kwdbts2/`: time-series engine, storage, execution, statistics, and related C/C++ components
+  - `kwbase/`: Go-side SQL, KV, server, CLI, storage, settings, jobs, and test utilities
+  - `kwbase/engine/common/`: shared C/C++ infrastructure such as logging, error handling, threading, tracing, and memory utilities
+  - `kwbase/engine/ts_engine/`: time-series engine, storage, execution, statistics, and related C/C++ components
+  - `kwbase/engine/log_engine/`: time-series shard RaftLogStore (replica-layer log storage)
   - `qa/`: integration, regression, TSBS, and performance test harnesses
-  - `cluster_start/`, `kaiwudb_install/`: deployment and environment scripts
+  - `cluster_start/`: cluster startup and environment scripts
 
 Deeper module guidance lives in `docs/agents/architecture-index.md`. Build and
 verification command details live in `docs/agents/testing-flow.md`.

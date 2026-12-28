@@ -21,7 +21,7 @@ Go unit test writing and guidelines for KWDB repository.
   - Focus: file naming, test conventions, leak detection, table-driven tests, error assertions, and test execution patterns.
   - Guardrails: leaktest enforcement, table-driven patterns, proper error assertions, and existing style matching.
   - Pattern: `Tool Wrapper` for KWDB-specific test knowledge plus `Generator` for test file templates.
-  - Coverage: pure function tests, server tests, cluster tests, benchmarks, and kwdbts2 Google Test conventions.
+  - Coverage: pure function tests, server tests, cluster tests, benchmarks, and C++ Google Test conventions under `kwbase/engine/`.
   - **File:** [.agents/skills/kwdb-unit-test-guidelines/SKILL.md](kwdb-unit-test-guidelines/SKILL.md)
 
 
@@ -36,7 +36,7 @@ Code refactoring for the KWDB database repository (Go/C++).
 
 
 ### kwdb-code-review
-KWDB-specific code review for C++ (common/ + kwdbts2/) and Go (kwbase/) changes.
+KWDB-specific code review for C++ (`kwbase/engine/`) and Go (`kwbase/`) changes.
 
   - Guardrails: review-first (no auto-fix), evidence-based findings, severity-graded (P0–P3), and verification expectations per change type.
   - Pattern: `Tool Wrapper` for KWDB review knowledge (language-specific + cross-cutting references) plus `Generator` for structured review output.
@@ -65,10 +65,11 @@ profiling-only, analysis-only, and combined modes.
 
 ### tsbs-benchmark
 
-KWDB local TSBS benchmark workflows. Two entry points: `qa/run_tsbs_test.sh`
-for full-pipeline write+query benchmarks with threshold comparison, and
-`.agents/skills/tsbs-benchmark/scripts/` for workload setup (called by the
-`kwdb-perf-investigation` orchestrator for perf profiling).
+KWDB local TSBS benchmark workflows. Entry B under
+`.agents/skills/tsbs-benchmark/scripts/` is the current default for standard
+write+query benchmarks and perf workload setup. Entry A (`qa/run_tsbs_test.sh`,
+which owns threshold comparison) is temporarily disabled by the
+`tsbs-benchmark` skill policy.
 
 - **File:** [.agents/skills/tsbs-benchmark/SKILL.md](tsbs-benchmark/SKILL.md)
 
@@ -80,5 +81,5 @@ recommends the smallest reproduction command.
 
 - Guardrails: triage-only, evidence-first, and no host-specific environment assumptions.
 - Pattern: `Tool Wrapper` for KWDB-specific triage knowledge plus `Generator` for a fixed triage report shape.
-- Coverage: `kwdbts2` gtests, `kwbase` Go tests, SQL logic tests, build or link failures, and `qa` regression harness failures.
+- Coverage: C++ engine gtests under `kwbase/engine/`, `kwbase` Go tests, SQL logic tests, build or link failures, and `qa` regression harness failures.
 - **File:** [.agents/skills/kwdb-ci-failure-triage/SKILL.md](kwdb-ci-failure-triage/SKILL.md)

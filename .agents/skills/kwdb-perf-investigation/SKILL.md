@@ -30,7 +30,8 @@ User: "测一下场景二的TSBS性能"
   → tsbs-benchmark (Entry B; Entry A temporarily disabled)
 ```
 
-Entry A (`qa/run_tsbs_test.sh`) is temporarily disabled (random-window query
+Entry A (`qa/run_tsbs_test.sh`) is temporarily disabled by skill policy (the
+script has no disable guard and still runs if invoked; random-window query
 semantics and startup parameters differ from Entry B; scale 1000000 random
 windows can panic with the older TSBS client). Standard benchmark requests
 therefore run through tsbs-benchmark **Entry B**: per scale, run
@@ -177,21 +178,9 @@ under `<session_root>/<A|B>/`.
    git checkout <A|B>
    git submodule sync
    git submodule update --init --recursive
-   make BUILD_TYPE=Release KWBASE_OSS=OFF install -j
+   make BUILD_TYPE=Release install -j
    go version -m install/bin/kwbase | grep 'build.typ=Release'   # verify Release
    ```
-   **UI build error handling**: if `make ... install` reports UI-related
-   errors (e.g. `pkg/ui/distoss/bindata.go: ...: undefined: ui`, or a
-   `gopathwalk ... readdirent: input/output error`), clean and restore the UI
-   directory, then retry:
-   ```bash
-   rm -rf kwbase/pkg/ui/
-   git restore kwbase/pkg/ui/
-   make BUILD_TYPE=Release KWBASE_OSS=OFF install -j
-   ```
-   `git restore` only restores tracked files; `rm -rf` removes untracked
-   artifacts under `pkg/ui` (e.g. dist outputs/dependency caches), which the
-   repository UI build flow regenerates.
    Record each side's `build.rev` / `build.tag` in the metadata.
 3. **Run the same scope on each side (Entry B flow)**
    - Scope: if the prompt does not specify a scenario, run all 4 scales × all
@@ -225,11 +214,12 @@ under `<session_root>/<A|B>/`.
      the end of the report and do not run it automatically.
 
 Submodule fallback:
-- Some paths (e.g. `kwdbml`) were not submodules historically and only became
-  submodules in a later commit. If the branch switch fails, deinitialize
-  first and retry:
+- Submodule paths can differ between commits (for example, the directory
+  refactor moved `kwdbts2/third_party` to
+  `kwbase/engine/ts_engine/third_party`). If the branch switch fails,
+  deinitialize the reported path first and retry:
   ```bash
-  git submodule deinit -f kwdbml     # replace with the reported path; use -f --all if needed
+  git submodule deinit -f <reported-path>   # use -f --all if needed
   git checkout <target>
   git submodule sync && git submodule update --init --recursive
   ```

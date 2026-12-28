@@ -95,4 +95,4 @@ edition is helpful alongside the default English text.
 ### Component area
 
 - `components/README.md`: where component-specific notes should live
-- `components/common/README.md`: shared-surface notes for common runtime behavior
+- `components/common/README.md`: shared-surface notes for the `kwbase/engine/common/` subtree

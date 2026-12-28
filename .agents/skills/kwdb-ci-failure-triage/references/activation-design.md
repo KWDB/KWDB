@@ -10,7 +10,7 @@
 
 ## Non-Trigger Prompts
 
-- "Fix this bug in `kwdbts2/exec`"
+- "Fix this bug in `kwbase/engine/ts_engine/exec`"
 - "Refactor the CI pipeline"
 - generic build or test questions outside this repository
 

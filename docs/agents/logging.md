@@ -4,9 +4,9 @@ This document defines how logging should be added or modified in this repository
 
 ## Current Implementation Facts
 
-- Shared logging implementation is under `common/src/log/`.
-- `common/src/log/lg_impl.cpp` maps string levels `DEBUG`, `INFO`, `WARN`, `ERROR`, and `FATAL` to internal severity values.
-- Severity rendering is validated in `common/src/log/test/lg_severity_test.cpp` and currently uses short forms `D`, `I`, `W`, `E`, and `F`.
+- Shared logging implementation is under `kwbase/engine/common/src/log/`.
+- `kwbase/engine/common/src/log/lg_impl.cpp` maps string levels `DEBUG`, `INFO`, `WARN`, `ERROR`, and `FATAL` to internal severity values.
+- Severity rendering test expectations live in `kwbase/engine/common/src/log/test/lg_severity_test.cpp` and use short forms `D`, `I`, `W`, `E`, and `F`. This test file is not currently included in `KWDB_COMMON_TEST_SRC` in `kwbase/engine/common/CMakeLists.txt`, so `make kwdbts2-test` does not build it.
 - The logger fills log items with module, severity, file name, line number, thread id, timestamp, device, and formatted message buffer.
 
 ## Core Rules

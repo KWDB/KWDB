@@ -18,15 +18,15 @@
 
 ### Why This Matters
 
-KWDB error codes (`KwdbErrCode`) are mapped to PostgreSQL error codes (`PgCode`) in `common/src/error/er_cfg.cpp`. This mapping is consumed by SQL clients, drivers, ORMs, and monitoring tools. Changing these mappings can break applications.
+KWDB error codes (`KwdbErrCode`) are mapped to PostgreSQL error codes (`PgCode`) in `kwbase/engine/common/src/error/er_cfg.cpp`. This mapping is consumed by SQL clients, drivers, ORMs, and monitoring tools. Changing these mappings can break applications.
 
-The error serialization path (`er_error.cpp` → `DumpToJson()`) produces `{Code, Message, Action, Reason}` JSON. Downstream tools may parse these fields.
+The error serialization path (`kwbase/engine/common/src/error/er_error.cpp` → `ToString()` → `er_stack.cpp` `DumpToJson()`) produces `{Code, Message, Action, Reason, Internal_actions_taken}` JSON. Downstream tools may parse these fields.
 
 ### What to check
 
 - [ ] Are existing `KwdbErrCode` mappings being modified? (High risk — may break clients)
 - [ ] Do new `KwdbErrCode` values need a `PgCode` mapping? (Check with SQL compatibility requirements)
-- [ ] Are JSON error fields (`Code`, `Message`, `Action`, `Reason`) being changed?
+- [ ] Are JSON error fields (`Code`, `Message`, `Action`, `Reason`, `Internal_actions_taken`) being changed?
 - [ ] Has the format of `ToString()` or `DumpToJson()` changed?
 - [ ] Are error message strings changed in ways that downstream parsers might rely on?
 
@@ -36,7 +36,7 @@ The error serialization path (`er_error.cpp` → `DumpToJson()`) produces `{Code
 
 ### Why This Matters
 
-Log format is consumed by operators, log aggregators, and monitoring scripts. Severity rendering uses short format (`D`/`I`/`W`/`E`/`F`). The log infrastructure is in `common/src/log/lg_impl.cpp`.
+Log format is consumed by operators, log aggregators, and monitoring scripts. Severity rendering uses short format (`D`/`I`/`W`/`E`/`F`). The log infrastructure is in `kwbase/engine/common/src/log/lg_impl.cpp`.
 
 ### What to check
 
@@ -58,7 +58,7 @@ All new source files must include the standard KWDB license header (Mulan PSL v2
 
 - Makefile changes should not break existing targets
 - Build configuration (`BUILD_TYPE`, `WITH_ASAN`, `WITH_TESTS`) changes affect all developers
-- Go dependency changes require vendor/ directory updates
+- Go dependency changes require `kwbase/vendor/` directory updates
 - C++ compilation flag changes (`-Wall -Wextra -Werror`) affect the entire C++ codebase
 - Sanitizer configuration changes affect test and debug workflows
 
@@ -70,10 +70,10 @@ Use the narrowest verification that proves correctness:
 
 | Change type | Minimum verification | Typical command |
 |-------------|---------------------|-----------------|
-| Local Go unit | Unit test | `go test ./pkg/<pkg>/...` |
+| Local Go unit | Unit test | `cd kwbase && go test ./pkg/<pkg>/...` |
 | Local C++ unit | Unit test | `make kwdbts2-test` (targeted) |
 | Shared infra (log/error) | Unit + module test | Broader test + output shape verify |
-| Cross-module (kwbase↔kwdbts2) | Module + regression | `make regression-test` |
+| Cross-module (Go kwbase/pkg ↔ C++ kwbase/engine) | Module + regression | `make regression-test` |
 | SQL/TS semantics | Logic test | `make test-logic` |
 | Error code / log | Output shape verify | Check JSON fields, log format |
 | Build system | Build | `make build` + affected targets |

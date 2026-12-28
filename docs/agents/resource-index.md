@@ -5,7 +5,7 @@ This file is the stable map of agent-facing resources in this repository.
 ## Core Files
 
 - `AGENTS.md`: repository-wide operating rules and stable verification expectations
-- `.agents/skills/README.md`: placeholder layout for optional local skills
+- `.agents/skills/README.md`: index of repository-local skills
 
 ## External Task Artifacts
 
@@ -37,12 +37,13 @@ This file is the stable map of agent-facing resources in this repository.
 
 ## Skills directory
 
-- `.agents/skills/README.md`: optional skills placeholder
+- `.agents/skills/README.md`: repository-local skills index
 
 ## Module-Specific References
 
-- `common/src/log/`: shared log implementation
-- `common/src/error/`: shared error implementation
+- `kwbase/engine/common/src/log/`: shared log implementation
+- `kwbase/engine/common/src/error/`: shared error implementation
 - `kwbase/pkg/`: Go-side feature and SQL implementation
-- `kwdbts2/`: time-series and engine-side implementation
+- `kwbase/engine/ts_engine/`: time-series and engine-side implementation
+- `kwbase/engine/log_engine/`: time-series shard RaftLogStore (replica-layer log storage)
 - `qa/`: regression and performance harnesses

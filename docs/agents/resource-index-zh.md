@@ -7,7 +7,7 @@
 ## 核心文件
 
 - `AGENTS.md`：仓库级运行规则与稳定验证期望
-- `.agents/skills/README.md`：可选本地 skills 占位说明
+- `.agents/skills/README.md`：仓库本地 skills 索引
 
 ## 外部任务工件
 
@@ -38,12 +38,13 @@
 
 ## 技能目录
 
-- `.agents/skills/README.md`：可选 skills 占位说明
+- `.agents/skills/README.md`：仓库本地 skills 索引
 
 ## 模块级参考路径
 
-- `common/src/log/`：共享日志实现
-- `common/src/error/`：共享错误实现
+- `kwbase/engine/common/src/log/`：共享日志实现
+- `kwbase/engine/common/src/error/`：共享错误实现
 - `kwbase/pkg/`：Go 侧能力与 SQL 实现
-- `kwdbts2/`：时序与引擎侧实现
+- `kwbase/engine/ts_engine/`：时序与引擎侧实现
+- `kwbase/engine/log_engine/`：时序分片 RaftLogStore（副本层日志存储）
 - `qa/`：回归与性能脚手架

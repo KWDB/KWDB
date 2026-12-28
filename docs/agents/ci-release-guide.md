@@ -12,7 +12,7 @@ For concrete build and verification commands, see [testing-flow.md](testing-flow
 
 - `Makefile` for build and test entrypoints
 - `qa/run_test_local_v2.sh` and `qa/run_test_v2.sh` for regression flows
-- `qa/run_tsbs_test.sh` and `qa/perf_test/*` for performance validation
+- `.agents/skills/tsbs-benchmark/scripts/` (current TSBS Entry B flow; Entry A `qa/run_tsbs_test.sh` is temporarily disabled by skill policy) and `qa/perf_test/*` for performance validation
 
 ## Minimum Expectations by Change Type
 

@@ -110,7 +110,7 @@ When refactoring KWDB code, pay attention to:
 - **Concurrency safety**: Lock ordering, atomic operations, channel semantics, and context cancellation must be preserved.
 - **Go interface contracts**: Do not remove methods from interfaces; prefer adding new ones if needed.
 - **C++ object lifetimes**: Be careful with ownership, raw pointers, and reference semantics.
-- **Module boundaries**: Cross-module changes (`common/`, `kwbase/`, `kwdbts2/`) require extra caution and review.
+- **Module boundaries**: Cross-module changes (Go `kwbase/pkg/` ↔ C++ `kwbase/engine/`) require extra caution and review.
 
 ---
 

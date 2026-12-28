@@ -87,7 +87,7 @@ func TestClusterWithArgs(t *testing.T) {
 
 	// Count the nodes visible in the cluster.
 	rows, err := tc.ServerConn(0).Query(
-		"SELECT node_id FROM crdb_internal.gossip_nodes",
+		"SELECT node_id FROM kwdb_internal.gossip_nodes",
 	)
 	require.NoError(t, err)
 	defer rows.Close()

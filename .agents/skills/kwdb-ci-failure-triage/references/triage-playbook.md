@@ -6,7 +6,7 @@ Use this file to map raw CI evidence to a likely module and the narrowest next c
 
 | Signal | Leading class | First module guess |
 | --- | --- | --- |
-| `make kwdbts2-test`, `ctest`, `gtest`, `.cpp`, `ASSERT_EQ`, `EXPECT_*` under `kwdbts2/` | `kwdbts2-cpp-test` | matching subtree under `kwdbts2/` |
+| `make kwdbts2-test`, `ctest`, `gtest`, `.cpp`, `ASSERT_EQ`, `EXPECT_*` under `kwbase/engine/` | `kwdbts2-cpp-test` | matching subtree under `kwbase/engine/` |
 | `make kwbase-test`, `go test`, `panic:`, `--- FAIL: Test...`, stack under `kwbase/pkg/` | `kwbase-go-test` | package from the first failing stack frame |
 | `make test-logic`, `TestLogic/`, `logictest`, `logic_test/`, `execbuilder/testdata/` | `kwbase-logic-test` | `kwbase/pkg/sql/` or `kwbase/pkg/sql/opt/exec/execbuilder/` |
 | `fatal error: ... No such file`, `undefined reference`, `ld returned 1`, `cannot find -l`, `third_party`, `protoc` | `build-or-link` | source subtree named in the first compiler or linker error |
@@ -15,12 +15,15 @@ Use this file to map raw CI evidence to a likely module and the narrowest next c
 
 ## Repository Map
 
-- `common/`
+- `kwbase/engine/common/`
   - shared C/C++ runtime and helpers
   - inspect when failures mention logging, error handling, threading, latches, tracing, or shared utilities
-- `kwdbts2/`
+- `kwbase/engine/ts_engine/`
   - engine-side C/C++ execution, storage, and gtests
   - inspect `exec/`, `storage/`, `ts_engine/`, `engine/`, `common/`, and matching `tests/`
+- `kwbase/engine/log_engine/`
+  - time-series shard RaftLogStore (replica-layer log storage)
+  - inspect `include/`, `src/`, and `tests/` when failures mention the Raft log store or replica log persistence
 - `kwbase/`
   - Go SQL, server, CLI, KV, optimizer, and logic tests
   - inspect `pkg/sql/`, `pkg/server/`, `pkg/cli/`, `pkg/testutils/`, and relevant testdata
@@ -34,30 +37,31 @@ Use this file to map raw CI evidence to a likely module and the narrowest next c
 
 - `ctest --output-on-failure`
 - gtest suite or case names such as `HashTableTest.SpillAndCombineAfterAbandonedTuple`
-- assertions in `kwdbts2/*/tests/*.cpp`
+- assertions in `kwbase/engine/**/tests/*.cpp` or `kwbase/engine/common/src/*/test/*.cpp`
 - `KStatus::FAIL` or `ASSERT_*` / `EXPECT_*` output from C++
 
 ### High-Probability Module Routing
 
-- test path under `kwdbts2/exec/tests/` -> inspect `kwdbts2/exec/`
-- test path under `kwdbts2/storage/tests/` -> inspect `kwdbts2/storage/`
-- test path under `kwdbts2/ts_engine/tests/` -> inspect `kwdbts2/ts_engine/`
-- failures mentioning shared allocators, status, or utilities may also require `kwdbts2/common/` or top-level `common/`
+- test path under `kwbase/engine/ts_engine/exec/tests/` -> inspect `kwbase/engine/ts_engine/exec/`
+- test path under `kwbase/engine/ts_engine/storage/tests/` -> inspect `kwbase/engine/ts_engine/storage/`
+- test path under `kwbase/engine/ts_engine/ts_engine/tests/` -> inspect `kwbase/engine/ts_engine/ts_engine/`
+- test path under `kwbase/engine/log_engine/tests/` -> inspect `kwbase/engine/log_engine/`
+- failures mentioning shared allocators, status, or utilities may also require `kwbase/engine/ts_engine/common/` or `kwbase/engine/common/`
 
 ### Inspect First
 
 - the failing test source file
 - sibling headers and implementation files in the matching subtree
 - helper headers referenced by the test
-- for `kwdbts2/exec/tests/*.cpp`, inspect:
-  - `kwdbts2/exec/include/` headers matching the tested type or function
-  - `kwdbts2/exec/src/` implementation files with the same stem or owning operator family
+- for `kwbase/engine/ts_engine/exec/tests/*.cpp`, inspect:
+  - `kwbase/engine/ts_engine/exec/include/` headers matching the tested type or function
+  - `kwbase/engine/ts_engine/exec/src/` implementation files with the same stem or owning operator family
   - tuple, batch, or status helper headers pulled into the failing test
-- for `kwdbts2/storage/tests/*.cpp`, inspect:
-  - matching files under `kwdbts2/storage/include/` and `kwdbts2/storage/src/`
+- for `kwbase/engine/ts_engine/storage/tests/*.cpp`, inspect:
+  - matching files under `kwbase/engine/ts_engine/storage/include/` and `kwbase/engine/ts_engine/storage/src/`
   - nearby WAL, snapshot, or iterator helpers named in the first assertion or stack
-- for `kwdbts2/ts_engine/tests/*.cpp`, inspect:
-  - matching files under `kwdbts2/ts_engine/include/` and `kwdbts2/ts_engine/src/`
+- for `kwbase/engine/ts_engine/ts_engine/tests/*.cpp`, inspect:
+  - matching headers under `kwbase/engine/ts_engine/ts_engine/include/` and implementation files under `kwbase/engine/ts_engine/ts_engine/`
   - query, planner, or chunk-processing helpers referenced by the failing case
 - recent shared runtime files only if the failure shape suggests allocator, status, or concurrency behavior
 
@@ -73,8 +77,8 @@ cd build-kwdbts2-test/tests/<ctest-name>.dir && ./<ctest-name> --gtest_filter=<s
 
 Notes:
 
-- KWDB's `kwdbts2` CMake wiring derives the `ctest` name from the relative path by replacing `/` with `_` and appending the filename without `.cpp`.
-- Example: `kwdbts2/exec/tests/ee_hash_table_test.cpp` becomes `exec_tests_ee_hash_table_test`.
+- For tests under `kwbase/engine/ts_engine/`, KWDB's `ts_engine` CMake wiring derives the `ctest` name from the path relative to `kwbase/engine/ts_engine/` by replacing `/` with `_` and appending the filename without `.cpp`.
+- Example: `kwbase/engine/ts_engine/exec/tests/ee_hash_table_test.cpp` becomes `exec_tests_ee_hash_table_test`.
 
 ### Environment vs Code
 
@@ -97,7 +101,7 @@ Lean environment issue when:
 - `make kwbase-test`
 - `go test` output with `--- FAIL: Test...`
 - Go panic stack traces under `kwbase/pkg/...`
-- failures under server, SQL, CLI, KV, or workload packages
+- failures under server, SQL, CLI, or KV packages
 
 ### High-Probability Module Routing
 
@@ -160,7 +164,7 @@ Examples:
 
 ```bash
 cd kwbase && make testlogic FILES='fk' SUBTESTS='20042|20045' TESTCONFIG=local TESTTIMEOUT=45m
-cd kwbase && make testoptlogic FILES='upsert' SUBTESTS='^365$' TESTTIMEOUT=45m
+cd kwbase && make testoptlogic FILES='upsert' SUBTESTS='regression_32473' TESTTIMEOUT=45m
 ```
 
 ### Missing Evidence to Request
@@ -183,9 +187,9 @@ cd kwbase && make testoptlogic FILES='upsert' SUBTESTS='^365$' TESTTIMEOUT=45m
 
 - use the first failing compile or link line, not the final summary line
 - route by source file path first, then by target:
-  - `kwdbts2/*` and `common/*` -> C/C++ module issue
+  - `kwbase/engine/*` -> C/C++ module issue
   - `kwbase/pkg/*` -> Go package or generated Go surface
-  - `third_party/*` or generated artifacts -> dependency or generator path
+  - `kwbase/engine/ts_engine/third_party/*` or generated artifacts -> dependency or generator path
 
 ### Inspect First
 

@@ -4,10 +4,10 @@ This document defines how errors should be created, propagated, logged, and test
 
 ## Current Implementation Facts
 
-- Shared error infrastructure is under `common/src/error/`.
-- `common/src/error/er_cfg.cpp` maintains `KwdbErrCode` to message metadata and `PgCode` mappings.
-- `common/src/error/er_error.cpp` builds the concrete error message and serializes errors into JSON fields such as `Code`, `Message`, `Action`, `Reason`, and `Internal_actions_taken`.
-- `common/src/error/er_stack.cpp` stores errors in `KwdbErrorStack` and exposes `DumpToJson()` for the aggregated JSON surface.
+- Shared error infrastructure is under `kwbase/engine/common/src/error/`.
+- `kwbase/engine/common/src/error/er_cfg.cpp` maintains `KwdbErrCode` to message metadata and `PgCode` mappings.
+- `kwbase/engine/common/src/error/er_error.cpp` builds the concrete error message and serializes errors into JSON fields such as `Code`, `Message`, `Action`, `Reason`, and `Internal_actions_taken`.
+- `kwbase/engine/common/src/error/er_stack.cpp` stores errors in `KwdbErrorStack` and exposes `DumpToJson()` for the aggregated JSON surface.
 
 ## Core Rules
 

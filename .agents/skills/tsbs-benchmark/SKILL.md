@@ -15,9 +15,10 @@ description: |
 This skill covers the integrated TSBS benchmark workflow in the KWDB repository.
 There are two entry points; choose based on the user's goal:
 
-> **Temporary status (2026-09-04): Entry A is disabled.** Entry A uses random
-> query windows and legacy threshold semantics that are inconsistent with
-> Entry B's fixed windows and pipeline-aligned startup parameters; scale
+> **Temporary status (2026-09-04): Entry A is disabled by skill policy.** The
+> script itself has no disable guard and still runs the full flow if invoked.
+> Entry A uses random query windows and legacy threshold semantics that are
+> inconsistent with Entry B's fixed windows and pipeline-aligned startup parameters; scale
 > 1000000 with random windows can also panic with the older TSBS client. All
 > TSBS benchmark tasks (including query-performance runs across all scenarios)
 > currently go through Entry B. The Entry A scripts are kept for CI and
@@ -54,14 +55,17 @@ UPDATE_THRESHOLD=true ./qa/run_tsbs_test.sh 1n 100
 Writes results to `qa/tsbs_test/tsbs_result/threshold/` as the baseline for
 future validation. Use for the first run or when updating baselines.
 
-**Validation mode** (default):
+**Validation mode** (`COMPARE_THRESHOLD=true`):
 
 ```bash
-./qa/run_tsbs_test.sh 1n 100
+COMPARE_THRESHOLD=true ./qa/run_tsbs_test.sh 1n 100
 ```
 
 Runs the benchmark and compares against existing thresholds. Fails if results
-exceed threshold bounds. Suitable for regression detection.
+exceed threshold bounds. Suitable for regression detection. Note that
+`execute_tsbs_test.sh` defaults `COMPARE_THRESHOLD` and `UPDATE_THRESHOLD` to
+`false`, and `run_tsbs_test.sh` does not enable either mode itself: without
+these variables it only records results.
 
 ### Execution flow
 
@@ -103,16 +107,6 @@ cd <KWDB_REPO_ROOT>
 make BUILD_TYPE=Release install -j
 ```
 
-If the Release build fails with UI-related errors (for example
-`pkg/ui/distoss/bindata.go: ...: undefined: ui`), clean and restore the UI
-directory, then rebuild:
-
-```bash
-rm -rf kwbase/pkg/ui/
-git restore kwbase/pkg/ui/
-make BUILD_TYPE=Release install -j
-```
-
 ### Environment alignment (single-node)
 
 Entry B mirrors the perf pipeline's single-node startup so hotspot analysis is
@@ -121,9 +115,10 @@ comparable to pipeline runs. `start_single_node.sh` applies:
 - `--log-file-verbosity=ERROR` (override: `LOG_FILE_VERBOSITY`)
 - `--buffer-pool-size=65314` when `ENABLE_BUFFER_POOL=true` (override:
   `BUFFER_POOL_SIZE`) - same AE executor buffer pool value as the pipeline
-- Canonical cluster settings from `qa/tsbs_test/cluster_settings/general.sql`;
-  the duplicate copy under `scripts/cluster-settings/` has been removed so the
-  two flows cannot drift
+- Canonical cluster settings from `qa/tsbs_test/cluster_settings/general.sql`
+  (applied directly by `start_single_node.sh`); a stale, unreferenced duplicate
+  still exists at `.agents/skills/tsbs-benchmark/scripts/cluster-settings/general.sql`,
+  differs from the canonical file, and must not be used
 - `KW_WAL_LEVEL=$WAL` and `KW_ENGINE_VERSION=2` exported before kwbase starts,
   mirroring `qa/tsbs_test/pipeline/start_in_container.sh`
 - `KW_IO_MODE=1`
@@ -138,7 +133,8 @@ Per-scale behavior mirrors `execute_tsbs_test.sh`:
   storage layout (e.g. `scale1000000.sql`).
 - After load and before profiling queries, run the after-load warm-up from
   `after_load_scale<scale>.sql` (`apply_after_load_warmup <scale>`), matching
-  the pipeline's `WARMUP_BEFORE_RUN_QUERY=true`.
+  `execute_tsbs_test.sh`'s `apply_after_load_settings`, which runs the same
+  file after every load when it exists.
 - Runtime cluster settings are re-applied after startup:
   `server.tsinsert_direct.enabled` from `INSERT_DIRECT` (0/1) and
   `ts.parallel_degree` from `PARALLEL_DEGREE` (skill default `1`, so query
@@ -353,7 +349,7 @@ Two skill-side defaults intentionally differ from `tsbs_env.sh`: `WAL=2` and
 | `PARALLEL_DEGREE` | `1` | `ts.parallel_degree` runtime cluster setting (`8` in `tsbs_env.sh`/`general.sql`) |
 | `INSERT_DIRECT` | `1` | `server.tsinsert_direct.enabled` runtime setting (`0`/`1`) |
 | `TS_FORCE_SYNC_FILE` | `false` | `ts.force_sync_file.enabled` runtime toggle (`true`/`false`) |
-| `TSBS_UTILS_SH` | `""` | Absolute path to Entry B `utils.sh`; Pattern 3 exports the harness copy so scripts and generated wrappers never use the checked-out commit's `.agents` copy |
+| `TSBS_UTILS_SH` | `${PROJ_BASE_DIR}/.agents/skills/tsbs-benchmark/scripts/utils.sh` (repo skill copy) | Absolute path to Entry B `utils.sh`; Pattern 3 exports the harness copy so scripts and generated wrappers never use the checked-out commit's `.agents` copy |
 | `TSBS_HARNESS_DIR` | `""` | Pattern 3 session harness directory; when set, `utils.sh` sources `tsbs_env.sh` and builds the fix-window tool from the harness snapshot |
 
 ### Scale to scenario mapping

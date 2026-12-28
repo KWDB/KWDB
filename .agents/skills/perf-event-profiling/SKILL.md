@@ -195,8 +195,8 @@ for each DSO. Multiple `-r` flags can be provided — one per DSO with unresolve
 Example:
 ```bash
 bash scripts/flamegraph-generate.sh -i perf.data -d analysis/ \
-    -r kwbase=/build/bin/kwbase.debug \
-    -r libkwdbts2.so=/build/lib/libkwdbts2.debug
+    -r kwbase=<repo>/build/bin/kwbase.debug \
+    -r libkwdbts2.so=<repo>/build/lib/libkwdbts2.debug
 ```
 
 When `-r` is not provided, the script runs without symbol resolution (same as before).

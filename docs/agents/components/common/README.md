@@ -1,7 +1,7 @@
 # Common Component Notes
 
-The `common/` subtree holds shared C and C++ infrastructure that can affect many
-modules at once.
+The `kwbase/engine/common/` subtree holds shared C and C++ infrastructure that
+can affect many modules at once.
 
 Use these references first:
 

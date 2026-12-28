@@ -4,7 +4,7 @@ description: |
   KWDB-specific code review skill. Reviews current git changes (C++ / Go) focusing on database-specific risks:
   persistence correctness, concurrency safety, SQL/TS semantics, cross-module contracts, error code mapping, compatibility, and performance regression.
   Triggers on: code review, PR review, code quality check, reviewing changes.
-  Covers: Go (kwbase/) and C++ (common/ + kwdbts2/) code review.
+  Covers: Go (kwbase/) and C++ (kwbase/engine/) code review.
 ---
 
 # KWDB Code Review
@@ -29,8 +29,8 @@ Perform structured review of KWDB code changes with focus on database-specific r
 ### Phase 1: Context Gathering
 
 1. Run `git status -sb`, `git diff --stat`, `git diff` to scope changes.
-2. Identify which modules are affected: `common/`, `kwbase/`, `kwdbts2/`, `qa/`, build system.
-3. Check if changes cross module boundaries (kwbase↔kwdbts2) — these need extra scrutiny.
+2. Identify which modules are affected: `kwbase/engine/common/`, `kwbase/engine/ts_engine/`, `kwbase/engine/log_engine/`, `kwbase/pkg/`, `qa/`, build system.
+3. Check if changes cross module boundaries (kwbase/pkg/ ↔ kwbase/engine/) — these need extra scrutiny.
 4. Identify entry points and critical paths: data writes, storage, SQL planning, RPC, state transitions.
 
 **Edge cases:**
@@ -42,8 +42,8 @@ Perform structured review of KWDB code changes with focus on database-specific r
 
 Check for module-level issues:
 
-- **Cross-module contracts**: Does the change alter behavior crossing kwbase↔kwdbts2 boundaries? This requires explicit compatibility review.
-- **Shared infrastructure**: Changes to `common/src/log/` or `common/src/error/` affect multiple subsystems — verify log shape, severity rendering, JSON error fields.
+- **Cross-module contracts**: Does the change alter behavior crossing Go (kwbase/pkg/) ↔ C++ (kwbase/engine/) boundaries? This requires explicit compatibility review.
+- **Shared infrastructure**: Changes to `kwbase/engine/common/src/log/` or `kwbase/engine/common/src/error/` affect multiple subsystems — verify log shape, severity rendering, JSON error fields.
 - **SQL/TS semantics**: SQL output, protocol behavior, or persistence changes need broader verification than local unit tests.
 - **SOLID smells**: SRP violations, god objects, feature envy, speculative generality.
 - **File organization**: Are new files in the right location per KWDB module conventions?
@@ -55,7 +55,7 @@ Read the appropriate reference file based on changed code:
 | Changed module | Reference file |
 |----------------|----------------|
 | `kwbase/**/*.go` | [Go Review Guide](references/go-review.md) |
-| `common/**` or `kwdbts2/**` | [C++ Review Guide](references/cpp-review.md) |
+| `kwbase/engine/**` | [C++ Review Guide](references/cpp-review.md) |
 | Both Go and C++ | Load both |
 
 ### Phase 4: Cross-Cutting Review
@@ -64,7 +64,7 @@ Load [Cross-Cutting Review Guide](references/cross-cutting.md) for:
 
 - KwdbErrCode → PgCode mapping changes
 - Log message shape compatibility
-- JSON error field contracts (`Code`, `Message`, `Action`, `Reason`)
+- JSON error field contracts (`Code`, `Message`, `Action`, `Reason`, `Internal_actions_taken`)
 - License header compliance
 - Build system / Makefile changes
 - Verification requirements per change type
@@ -77,7 +77,7 @@ Structure your review:
 ## Code Review Summary
 
 **Files reviewed**: X files, Y lines changed
-**Modules affected**: common/ | kwbase/ | kwdbts2/ | qa/ | build
+**Modules affected**: kwbase/engine/ | kwbase/pkg/ | qa/ | build
 **Overall assessment**: [APPROVE / REQUEST_CHANGES / COMMENT]
 
 ---
@@ -175,5 +175,5 @@ Please choose an option or provide specific instructions.
 | File | Purpose | When to load |
 |------|---------|-------------|
 | `references/go-review.md` | Go code review checklist for KWDB | When reviewing `kwbase/**/*.go` |
-| `references/cpp-review.md` | C++ code review checklist for KWDB | When reviewing `common/**` or `kwdbts2/**` |
+| `references/cpp-review.md` | C++ code review checklist for KWDB | When reviewing `kwbase/engine/**` |
 | `references/cross-cutting.md` | Cross-module and project-wide concerns | Always for non-trivial changes |

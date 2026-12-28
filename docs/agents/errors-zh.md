@@ -6,7 +6,7 @@
 
 ## 当前实现事实
 
-- 共享错误基础设施位于 `common/src/error/`。
+- 共享错误基础设施位于 `kwbase/engine/common/src/error/`。
 - `er_cfg.cpp` 维护 `KwdbErrCode` 到人可读元数据及 `PgCode` 的映射。
 - `er_error.cpp` 组装具体报错文本，并将若干字段序列化进 JSON。
 - `er_stack.cpp` 将错误放入 `KwdbErrorStack`，`DumpToJson()` 导出聚合外形。

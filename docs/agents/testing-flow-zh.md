@@ -21,8 +21,8 @@
 - `make build` – 通过 CMake 构建；可配置：
   - `BUILD_TYPE=Debug`（默认）或 `Release`
   - `WITH_ASAN=ON` 启用地址消毒器
-  - `WITH_TESTS=ON` 构建测试（用于 `kwdbts2-test`）
   - `PROTOBUF_DIR=...` 指定 protobuf 路径
+- `make kwdbts2-test` – 以 `-DWITH_TESTS=ON -DBUILD_KWBASE=OFF` 配置 `build-kwdbts2-test/` 并运行 CTest 测试集
 - `make install` – 将产物安装到 `install/` 目录
 - `make clean` – 清理所有构建和测试文件
 
@@ -38,7 +38,7 @@
 - `make regression-test TEST_NAME=... T='...'`
 - `make regression-test-ha`
 
-常用于回归或性能的手工脚本：`qa/run_test_local_v2.sh`、`qa/run_tsbs_test.sh`（参数见英文原版）。
+常用于回归或性能的手工脚本：`qa/run_test_local_v2.sh`；TSBS 当前默认走 `.agents/skills/tsbs-benchmark/scripts/`（Entry B，参数见英文原版与对应 skill），Entry A（`qa/run_tsbs_test.sh`）已被 `tsbs-benchmark` skill 策略临时禁用。
 
 ## 验证层级
 
@@ -59,7 +59,9 @@
 
 ## 面向常见改动应跑什么
 
-（与英文原版同）：`common` 日志错误、`kwdbts2`、`kwbase` SQL 相关、QA 脚本、构建系统变动的最低验证要求。
+（与英文原版同）：`kwbase/engine/common` 日志错误、`kwbase/engine/ts_engine`、`kwbase/pkg/sql` 等 SQL 相关、QA 脚本、构建系统变动的最低验证要求。
+
+注意：`KWDB_COMMON_TEST_SRC` 当前只会构建 `src/common/test` 和 `src/thread/test` 下的测试（其中 `src/data_struct/test` 通配不到目录）；`src/log/test` 下的日志测试不会被 `make kwdbts2-test` 构建，`src/error/` 下也没有单测目录。
 
 ## 缺陷修复验证
 
@@ -67,7 +69,7 @@
 
 ## 性能验证
 
-记录基线命令、数据集、拓扑与环境；优先用仓库自带脚本对比前后；写明方差与样本；若涉及计划变更保留 `EXPLAIN` / `EXPLAIN ANALYZE` 等材料。
+记录基线命令、数据集、拓扑与环境；优先用仓库自带脚本对比前后（TSBS 默认使用 `.agents/skills/tsbs-benchmark/scripts/` 的 Entry B，或 `qa/perf_test/*`）；写明方差与样本；若涉及计划变更保留 `EXPLAIN` / `EXPLAIN ANALYZE` 等材料。
 
 ## 报告格式
 

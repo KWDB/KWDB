@@ -8,7 +8,7 @@
 
 ## 验证入口
 
-与英文原版 **Verification Surfaces** 一致：`Makefile`、`qa/` 下相关脚本、`qa/perf_test/*`。
+与英文原版 **Verification Surfaces** 一致：`Makefile`、`qa/` 下相关脚本、`.agents/skills/tsbs-benchmark/scripts/`（当前 TSBS Entry B 流程；Entry A `qa/run_tsbs_test.sh` 暂被 skill 策略禁用）、`qa/perf_test/*`。
 
 ## 按改动类型的最低期望
 

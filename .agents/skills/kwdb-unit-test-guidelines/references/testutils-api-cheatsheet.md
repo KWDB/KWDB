@@ -67,16 +67,16 @@ func TestSlowThing(t *testing.T) {
 |----------|-----------|-------|
 | `InitTestServerFactory` | `func InitTestServerFactory(factory TestServerFactory)` | Called in `TestMain`. Register the server factory. |
 | `InitTestClusterFactory` | `func InitTestClusterFactory(factory TestClusterFactory)` | Called in `TestMain`. Register the cluster factory. |
-| `StartServer` | `func StartServer(t testing.TB, params base.TestServerArgs) (TestServerInterface, *gosql.DB, Config)` | Start single-node in-process server. |
-| `StartTestCluster` | `func StartTestCluster(t testing.TB, nodes int, args base.TestClusterArgs) TestCluster` | Start multi-node cluster. |
-| `tc.ServerConn(n)` | `func (tc TestCluster) ServerConn(idx int) *gosql.DB` | Get SQL connection for node `idx`. |
+| `StartServer` | `func StartServer(t testing.TB, params base.TestServerArgs) (TestServerInterface, *gosql.DB, *kv.DB)` | Start single-node in-process server; returns SQL and KV handles. |
+| `testcluster.StartTestCluster` | `func StartTestCluster(t testing.TB, nodes int, args base.TestClusterArgs) *TestCluster` | Start multi-node cluster. (`serverutils.StartTestCluster` returns `TestClusterInterface`.) |
+| `tc.ServerConn(n)` | `func (tc *TestCluster) ServerConn(idx int) *gosql.DB` | Get SQL connection for node `idx`. |
 
 ## SQL Runner (`testutils/sqlutils`)
 
 | Function | Signature | Notes |
 |----------|-----------|-------|
-| `MakeSQLRunner` | `func MakeSQLRunner(db *gosql.DB) *SQLRunner` | Create a SQL runner for the test. |
-| `r.Exec` | `func (sr *SQLRunner) Exec(t testing.TB, query string, args ...interface{})` | Run a statement; fail test on error. |
+| `MakeSQLRunner` | `func MakeSQLRunner(db DBHandle) *SQLRunner` | Create a SQL runner for the test. `DBHandle` accepts `*gosql.DB`, `*gosql.Conn`, or `*gosql.Tx`. |
+| `r.Exec` | `func (sr *SQLRunner) Exec(t testing.TB, query string, args ...interface{}) gosql.Result` | Run a statement; fail test on error. Returns the `gosql.Result`. |
 | `r.CheckQueryResults` | `func (sr *SQLRunner) CheckQueryResults(t testing.TB, query string, expected [][]string)` | Run query and verify results match expected rows. |
 
 ## Leak Detection (`util/leaktest`)

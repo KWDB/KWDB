@@ -1,6 +1,6 @@
 # C++ Code Review Guide for KWDB
 
-> Principle-based review guide for KWDB C++ code (common/ + kwdbts2/). Focuses on what to watch for, not prescriptive patterns that may not hold universally.
+> Principle-based review guide for KWDB C++ code (kwbase/engine/). Focuses on what to watch for, not prescriptive patterns that may not hold universally.
 
 ## Table of Contents
 
@@ -42,7 +42,7 @@
 
 1. **No C++ exceptions** — KWDB C++ uses `KStatus` return codes (SUCCESS/FAIL), not exceptions. Every function that can fail should return `KStatus` and callers must check it. Look for `[[nodiscard]]` on `KStatus`-returning functions.
 
-2. **`PUSH_ERR` for error context** — When an operation fails, use `PUSH_ERR` (or typed variants `PUSH_ERR_0` through `PUSH_ERR_3`) to push errors onto the context-local error stack (`KwdbErrorStack`). The stack stores up to 8 errors and serializes to JSON with fields `{Code, Message, Action, Reason}`.
+2. **`PUSH_ERR` for error context** — When an operation fails, use `PUSH_ERR` (or typed variants `PUSH_ERR_0` through `PUSH_ERR_3`) to push errors onto the context-local error stack (`KwdbErrorStack`). The stack stores up to 8 errors and serializes to JSON with fields `{Code, Message, Action, Reason, Internal_actions_taken}`.
 
 3. **Error codes are an external contract** — `KwdbErrCode` → `PgCode` mappings in `er_cfg.cpp` are externally visible. Modifying existing mappings can break downstream consumers. Adding a new error code may require a corresponding `PgCode` mapping.
 
@@ -53,7 +53,7 @@
 - [ ] `KStatus` return values ignored by callers
 - [ ] Missing `PUSH_ERR` after detecting a failure
 - [ ] Existing `KwdbErrCode` mappings modified without compatibility review
-- [ ] JSON error field shape changed (`Code`/`Message`/`Action`/`Reason`)
+- [ ] JSON error field shape changed (`Code`/`Message`/`Action`/`Reason`/`Internal_actions_taken`)
 - [ ] `KStatus`-returning functions missing `[[nodiscard]]`
 
 ---

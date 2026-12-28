@@ -1,6 +1,6 @@
 ---
 name: kwdb-unit-test-guidelines
-description: MUST USE this skill for ANY Go unit test task in KWDB — even a simple "generate a _test.go" or "add tests" request. Covers file naming, 单元测试 conventions, package foo vs foo_test, leaktest goroutine detection, table-driven give/want tests with t.Run, testutils.IsError error assertions, testutils.SucceedsSoon async helpers, skip.UnderShort/UnderRace, TestMain + serverutils.InitTestServerFactory, StartServer for in-process SQL tests, testcluster.New for multi-node cluster tests, benchmark templates, testdata directories, and Makefile targets (test/testshort/testrace/stress/bench). Trigger whenever user says 单元测试/单测/测试文件/测试/unit test, references _test.go files, asks about testing conventions, or needs to write/generate/add tests for any Go code under kwbase/. Even for trivial one-file requests, the skill enforces leaktest, table-driven patterns, and proper error assertions. Covers kwdbts2 Google Test conventions as well.
+description: MUST USE this skill for ANY Go unit test task in KWDB — even a simple "generate a _test.go" or "add tests" request. Covers file naming, 单元测试 conventions, package foo vs foo_test, leaktest goroutine detection, table-driven give/want tests with t.Run, testutils.IsError error assertions, testutils.SucceedsSoon async helpers, skip.UnderShort/UnderRace, TestMain + serverutils.InitTestServerFactory, StartServer for in-process SQL tests, testcluster.StartTestCluster for multi-node cluster tests, benchmark templates, testdata directories, and Makefile targets (test/testshort/testrace/stress/bench). Trigger whenever user says 单元测试/单测/测试文件/测试/unit test, references _test.go files, asks about testing conventions, or needs to write/generate/add tests for any Go code under kwbase/. Even for trivial one-file requests, the skill enforces leaktest, table-driven patterns, and proper error assertions. Covers C++ Google Test conventions under kwbase/engine/ as well.
 ---
 
 # KWDB Unit Test Guidelines
@@ -27,7 +27,7 @@ Determine what kind of test is needed by reading the package under test:
 |--------|-----------|----------|
 | No imports of `server`, `serverutils`, `testcluster`; pure functions/methods | Pure function test | Template A |
 | Package imports `serverutils` or has a `main_test.go` with `TestMain`; may start a single test server | Server test | Template B |
-| Package uses `testcluster.New()` or multiple `TestServer`s | Cluster test | Template C |
+| Package uses `testcluster.StartTestCluster()` or multiple `TestServer`s | Cluster test | Template C |
 
 Open the existing `*_test.go` files in the package to confirm the local pattern.
 Some packages mix types — pick the lightest type that covers what you need.
@@ -184,7 +184,6 @@ import (
 
     "gitee.com/kwbasedb/kwbase/pkg/testutils"
     "gitee.com/kwbasedb/kwbase/pkg/util/leaktest"
-    "github.com/stretchr/testify/require"
 )
 
 func TestThing(t *testing.T) {
@@ -200,7 +199,10 @@ func TestThing(t *testing.T) {
 
     for _, tc := range testCases {
         t.Run(tc.give, func(t *testing.T) {
-            got := DoThing(tc.give)
+            got, err := DoThing(tc.give)
+            if err != nil {
+                t.Errorf("unexpected error: %v", err)
+            }
             if got != tc.want {
                 t.Errorf("DoThing(%q) = %q, want %q", tc.give, got, tc.want)
             }
@@ -223,11 +225,11 @@ Add `require` imports when testify is already used in the package.
 For benchmarking the function:
 
 ```go
-var benchmarkSink int  // prevent compiler optimizations
+var benchmarkSink string  // prevent compiler optimizations
 
 func BenchmarkThing(b *testing.B) {
     for i := 0; i < b.N; i++ {
-        benchmarkSink = DoThing("bench-input")
+        benchmarkSink, _ = DoThing("bench-input")
     }
 }
 ```
@@ -262,7 +264,7 @@ func TestMain(m *testing.M) {
     os.Exit(m.Run())
 }
 
-//go:generate ../../util/leaktest/add-leaktest.sh *_test.go
+//go:generate ../util/leaktest/add-leaktest.sh *_test.go
 ```
 
 Adjust the relative path in `go:generate` based on directory depth from the
@@ -295,7 +297,7 @@ func TestWithServer(t *testing.T) {
 ```
 
 Key points:
-- `serverutils.StartServer` returns `(TestServerInterface, *gosql.DB, Config)`
+- `serverutils.StartServer` returns `(TestServerInterface, *gosql.DB, *kv.DB)` — the SQL handle, then the KV handle
 - Always `defer s.Stopper().Stop(context.Background())` to clean up
 - Use `base.TestServerArgs{}` to configure the server
 - The `db` handle is a standard `database/sql` connection — use it for SQL
@@ -464,9 +466,12 @@ Follow these steps when generating or modifying C++ tests.
 
 ### Step 1 — Understand the test setup
 
-C++ unit tests live in `kwdbts2/*/tests/` and use **Google Test 1.8.1**
-(`#include "gtest/gtest.h"`). Each test file compiles to a standalone
-executable, auto-discovered by CMake via `file(GLOB_RECURSE ...)`.
+C++ unit tests live under `kwbase/engine/`: the time-series suites are in
+`kwbase/engine/ts_engine/*/tests/`, with `kwbase/engine/log_engine/tests/`
+for the log engine and `kwbase/engine/common/src/*/test/` for the common
+library. They use **Google Test 1.8.1** (`#include "gtest/gtest.h"`). Each
+test file compiles to a standalone executable, auto-discovered by CMake via
+`file(GLOB_RECURSE ...)` / explicit source lists.
 
 ### Step 2 — Check existing test patterns
 
@@ -483,9 +488,18 @@ Templates below.
 
 ### Step 4 — Add to the build system
 
-Test files in `kwdbts2/*/tests/` are auto-discovered by
-`kwdbts2/CMakeLists.txt` via `file(GLOB_RECURSE ...)`. No CMake changes needed
-as long as the file is in the correct `tests/` directory.
+Test files in `kwbase/engine/ts_engine/*/tests/` are auto-discovered by
+`kwbase/engine/ts_engine/CMakeLists.txt` via `file(GLOB_RECURSE ...)`; note
+that the default OSS build (`KWBASE_OSS=ON`) only globs the paths listed in the
+`KWDBTS2_SERVER_TEST_SRC` block (e.g. selected files under `storage/tests/`
+and `engine/tests/`), so check that list for your file. `log_engine` tests are
+listed explicitly in `LOG_ENGINE_TEST_SRC` (update
+`kwbase/engine/log_engine/CMakeLists.txt` for a new file), and common-library
+tests are globbed in `kwbase/engine/common/CMakeLists.txt`
+(`KWDB_COMMON_TEST_SRC`; current directories matched are `src/common/test`
+and `src/thread/test` only, while `src/data_struct/test` does not exist and
+log/trace tests are not wired into that target). No CMake changes are otherwise
+needed for files covered by the globs.
 
 ### Step 5 — Self-check against the checklist
 
@@ -494,13 +508,13 @@ Verify every item in the C++ Self-Checklist below.
 ### Step 6 — Run verification
 
 ```bash
-# Run all kwdbts2 tests:
+# Run the C++ engine tests wired into CTest (target name is still kwdbts2-test):
 make kwdbts2-test
 
 # Code style check:
 make cpplint
 
-# Memory leak check on kwdbts2 tests:
+# Memory leak check on C++ engine tests:
 make memcheck
 
 # With AddressSanitizer (reconfigure required):
@@ -583,7 +597,8 @@ dereferencing it).
 
 ### Custom test base classes
 
-Some packages provide shared test base classes. Example from `kwdbts2/exec/tests/`:
+Some packages provide shared test base classes. Example from
+`kwbase/engine/ts_engine/exec/tests/`:
 
 ```cpp
 #include "ee_op_test_base.h"
@@ -618,7 +633,7 @@ TEST_P(FooParamTest, BehavesCorrectly) {
   // ...
 }
 
-INSTANTIATE_TEST_SUITE_P(Values, FooParamTest, ::testing::Values(1, 2, 3, 10));
+INSTANTIATE_TEST_CASE_P(Values, FooParamTest, ::testing::Values(1, 2, 3, 10));
 ```
 
 ---
@@ -631,12 +646,12 @@ From repository root:
 
 | Command | What it does |
 |---------|-------------|
-| `make kwdbts2-test` | Build and run all kwdbts2 unit tests via CTest |
-| `make cpplint` | Lint-check kwdbts2 code (cpplint, line length 125) |
-| `make memcheck` | Run kwdbts2 tests under valgrind memcheck |
+| `make kwdbts2-test` | Build and run the C++ test targets wired into `build-kwdbts2-test` / CTest (see the CMake test source lists) |
+| `make cpplint` | Lint-check `kwbase/engine/ts_engine` code (cpplint, line length 125) |
+| `make memcheck` | Run C++ engine tests under valgrind memcheck |
 | `make test` | Run cpplint + kwdbts2-test + kwbase-test |
 
-### CMake options for kwdbts2
+### CMake options for C++ engine tests
 
 | Option | Purpose |
 |--------|---------|
@@ -645,7 +660,7 @@ From repository root:
 | `-DWITH_ASAN=ON` | Enable AddressSanitizer |
 | `-DENABLE_COVERAGE=ON` | Enable code coverage (gcov) |
 
-### Running individual kwdbts2 tests
+### Running individual C++ engine tests
 
 ```bash
 # Locate the test executable in the build dir:
@@ -664,7 +679,7 @@ cd build-kwdbts2-test && ctest -R <test_name>
 
 After writing a C++ test, confirm:
 
-- [ ] File placed in `kwdbts2/*/tests/` directory
+- [ ] File placed in the correct `tests/` directory under `kwbase/engine/` (e.g. `kwbase/engine/ts_engine/*/tests/`)
 - [ ] Mulan PSL v2 copyright header
 - [ ] `#include "gtest/gtest.h"` as the first project include
 - [ ] Code under test included via its own header

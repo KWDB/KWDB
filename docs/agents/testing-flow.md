@@ -21,8 +21,8 @@ From the repository root, the main build and verification commands are:
 - `make build` – build via CMake; configurable with:
   - `BUILD_TYPE=Debug` (default) or `Release`
   - `WITH_ASAN=ON` for address sanitizer
-  - `WITH_TESTS=ON` to build tests (for `kwdbts2-test`)
   - `PROTOBUF_DIR=...` to specify protobuf path
+- `make kwdbts2-test` – configure `build-kwdbts2-test/` with `-DWITH_TESTS=ON -DBUILD_KWBASE=OFF` and run the CTest suite
 - `make install` – install artifacts to `install/` directory
 - `make clean` – clean all build and test files
 
@@ -41,8 +41,7 @@ For detailed build prerequisites and environment setup, see the root [README.md]
 Additional scripts commonly used for regression or performance validation:
 
 - `qa/run_test_local_v2.sh <test-filter> <sql-filter> <topologies...>`
-- `qa/run_tsbs_test.sh 1n`
-- `qa/run_tsbs_test.sh 3c`
+- `.agents/skills/tsbs-benchmark/scripts/` – current default TSBS workflow (Entry B); Entry A (`qa/run_tsbs_test.sh`) is temporarily disabled by the `tsbs-benchmark` skill policy
 
 ## Verification Levels
 
@@ -93,8 +92,8 @@ Typical evidence:
 
 ## What to Run for Common Changes
 
-- `common/src/log/*` or `common/src/error/*`: run the nearest unit tests plus at least one broader test target that exercises the affected surface.
-- `kwdbts2/*`: start with `make kwdbts2-test`; expand to regression coverage if behavior crosses module boundaries.
+- `kwbase/engine/common/src/log/*` or `kwbase/engine/common/src/error/*`: run the nearest unit tests if present plus at least one broader test target that exercises the affected surface. Note that `KWDB_COMMON_TEST_SRC` currently only builds tests from `src/common/test` and `src/thread/test` (its `src/data_struct/test` glob matches no directory); log tests under `src/log/test` are not built by `make kwdbts2-test`, and `src/error/` has no unit-test directory.
+- `kwbase/engine/ts_engine/*`: start with `make kwdbts2-test`; expand to regression coverage if behavior crosses module boundaries.
 - `kwbase/pkg/sql/*` or other SQL-facing logic: run targeted Go tests if available, then `make test-logic` or other matching logic/regression coverage for semantic changes.
 - QA script or regression harness changes: run the narrowest affected script flow and record the exact invocation.
 - Build-system or shared wiring changes: run at least `make build` and the most relevant test target for the touched module.
@@ -110,7 +109,7 @@ Typical evidence:
 ## Performance Verification
 
 - record baseline command, dataset, topology, and environment
-- use the repository's existing harnesses when possible, especially `qa/run_tsbs_test.sh` or `qa/perf_test/*`
+- use the repository's existing harnesses when possible, especially the current TSBS Entry B flow under `.agents/skills/tsbs-benchmark/scripts/` or `qa/perf_test/*`
 - compare before and after with the same workload
 - report variance, sample count, and caveats
 - if the optimization changes SQL plans, keep the relevant `EXPLAIN` or `EXPLAIN ANALYZE` evidence with the task record

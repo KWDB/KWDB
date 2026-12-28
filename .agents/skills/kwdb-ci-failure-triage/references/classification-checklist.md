@@ -26,7 +26,7 @@ Choose this when one or more are true:
 
 - the command is `make kwdbts2-test`
 - the output comes from `ctest` or a gtest binary
-- the failure references `kwdbts2/*/tests/*.cpp`
+- the failure references `kwbase/engine/**/tests/*.cpp` or `kwbase/engine/common/src/*/test/*.cpp`
 - the decisive line is a C++ assertion such as `ASSERT_*`, `EXPECT_*`, or wrong `KStatus`
 
 ### `kwbase-go-test`

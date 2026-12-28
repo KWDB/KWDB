@@ -6,7 +6,7 @@ Use this reference when planning a multi-file or non-trivial refactor.
 
 Plan **before** implementing when:
 - Changes span multiple files
-- The refactor touches module boundaries (`common/`, `kwbase/`, `kwdbts2/`)
+- The refactor touches module boundaries (Go `kwbase/pkg/` ↔ C++ `kwbase/engine/`)
 - Interfaces or exported APIs are changing
 - The change has concurrency, persistence, or SQL-semantics implications
 - The task is ambiguous enough that you need to investigate first
@@ -50,7 +50,7 @@ For single-function, localized changes (extract one helper, rename a local varia
 
 #### Phase 3: Tests
 - [ ] Step 3.1: Update tests in `file_test.go`
-- [ ] Verify: `go test ./...`
+- [ ] Verify: `make test`
 
 #### Phase 4: Cleanup
 - [ ] Remove deprecated code
@@ -77,7 +77,7 @@ If the request is too ambiguous to plan safely, ask concise clarifying questions
 
 | Phase | Verification |
 |---|---|
-| After types/interfaces | `go build ./...` or `make` |
-| After implementation | `go build ./...` and relevant unit tests |
-| After tests | Full test suite: `go test ./...` or `make test` |
+| After types/interfaces | `make build` |
+| After implementation | `make build` and relevant unit tests |
+| After tests | Full test suite: `make test` |
 | After cleanup | Final build + test pass |

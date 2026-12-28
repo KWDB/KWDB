@@ -6,9 +6,9 @@
 
 ## 当前实现事实
 
-- 共享日志实现位于 `common/src/log/`。
+- 共享日志实现位于 `kwbase/engine/common/src/log/`。
 - `lg_impl.cpp` 将 `DEBUG`、`INFO`、`WARN`、`ERROR`、`FATAL` 映射到内部严重程度。
-- 严重程度展示由 `lg_severity_test.cpp` 等校验，当前短写法为 `D`、`I`、`W`、`E`、`F`。
+- 严重程度展示的测试期望位于 `kwbase/engine/common/src/log/test/lg_severity_test.cpp`，当前短写法为 `D`、`I`、`W`、`E`、`F`。该测试文件目前未被 `kwbase/engine/common/CMakeLists.txt` 的 `KWDB_COMMON_TEST_SRC` 收录，`make kwdbts2-test` 不会构建它。
 - 日志项包含模块、严重级别、文件名、行号、线程号、时间戳、设备及格式化缓冲区等信息。
 
 ## 核心规则
