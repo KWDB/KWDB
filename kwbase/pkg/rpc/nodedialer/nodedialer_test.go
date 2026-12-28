@@ -302,6 +302,27 @@ func TestResolverErrorsTrip(t *testing.T) {
 	assert.False(t, breaker.Ready())
 }
 
+func TestDialBreakerOpenDoesNotRecordFailure(t *testing.T) {
+	defer leaktest.AfterTest(t)()
+	ctx := context.Background()
+	stopper := stop.NewStopper()
+	defer stopper.Stop(ctx)
+	clock := hlc.NewClock(hlc.UnixNano, time.Nanosecond)
+	rpcCtx := newTestContext(clock, stopper)
+	rpcCtx.NodeID.Set(ctx, staticNodeID)
+	_, ln, _ := newTestServer(t, clock, stopper, false /* useHeartbeat */)
+	nd := New(rpcCtx, newSingleNodeResolver(staticNodeID, ln.Addr()))
+	breaker := nd.GetCircuitBreaker(staticNodeID, rpc.DefaultClass)
+
+	// Let Dial pass its breaker check, but have Connect reject the unhealthy peer.
+	rpcCtx.MarkPeerUnhealthy(staticNodeID)
+	require.True(t, breaker.Ready())
+	_, err := nd.Dial(ctx, staticNodeID, rpc.DefaultClass)
+	require.Equal(t, circuit.ErrBreakerOpen, errors.Cause(err))
+	require.Equal(t, int64(0), breaker.Failures())
+	require.False(t, breaker.Tripped())
+}
+
 func TestDisconnectsTrip(t *testing.T) {
 	defer leaktest.AfterTest(t)()
 	stopper, _, ln, hb, nd := setUpNodedialerTest(t, staticNodeID)
