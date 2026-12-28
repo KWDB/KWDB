@@ -538,7 +538,7 @@ subtest regression_26742
 statement ok
 CREATE TABLE ct(x INT8, derived INT8 AS (x+1) STORED)
 
-statement error pq: could not parse "c" as type int: strconv.ParseInt: parsing "c": invalid syntax
+statement error pq: value type varchar doesn't match type int of column "x"
 INSERT INTO ct(x) SELECT c FROM sw
 
 subtest contraint_check_validation_ordering

@@ -652,6 +652,8 @@ Field *TsBaseParser::ParserFuncOperator(kwdbContext_p ctx, const KString &func_n
     field = KNEW FieldFuncChr(args.front());
   } else if (func_name == "get_bit") {
     field = KNEW FieldFuncGetBit(args.front(), right);
+  } else if (func_name == "set_bit" && args.size() == 3) {
+    field = KNEW FieldFuncSetBit(args);
   } else if (func_name == "initcap") {
     field = KNEW FieldFuncInitCap(args.front());
   } else if (func_name == "encode") {

@@ -1296,7 +1296,8 @@ SQLSTATE: 42804
 ERROR: value type bool doesn't match type citext of column "citext"
 SQLSTATE: 42804
 > INSERT INTO caster (float8)        VALUES ('12.42'::text);
-INSERT 1
+ERROR: value type string doesn't match type float of column "float8"
+SQLSTATE: 42804
 > INSERT INTO caster (text)          VALUES ('12.42'::float8);
 INSERT 1
 > INSERT INTO caster (float8)        VALUES ('12.42'::citext);
@@ -1306,7 +1307,8 @@ SQLSTATE: 42804
 ERROR: value type float doesn't match type citext of column "citext"
 SQLSTATE: 42804
 > INSERT INTO caster (float4)        VALUES ('12.42'::text);
-INSERT 1
+ERROR: value type string doesn't match type float4 of column "float4"
+SQLSTATE: 42804
 > INSERT INTO caster (text)          VALUES ('12.42'::float4);
 INSERT 1
 > INSERT INTO caster (float4)        VALUES ('12.42'::citext);
@@ -1316,7 +1318,8 @@ SQLSTATE: 42804
 ERROR: value type float4 doesn't match type citext of column "citext"
 SQLSTATE: 42804
 > INSERT INTO caster (numeric)       VALUES ('12.42'::text);
-INSERT 1
+ERROR: value type string doesn't match type decimal of column "numeric"
+SQLSTATE: 42804
 > INSERT INTO caster (text)          VALUES ('12.42'::numeric);
 ERROR: value type decimal doesn't match type string of column "text"
 SQLSTATE: 42804
@@ -1327,7 +1330,8 @@ SQLSTATE: 42804
 ERROR: value type decimal doesn't match type citext of column "citext"
 SQLSTATE: 42804
 > INSERT INTO caster (int8)          VALUES ('12'::text);
-INSERT 1
+ERROR: value type string doesn't match type int of column "int8"
+SQLSTATE: 42804
 > INSERT INTO caster (text)          VALUES ('12'::int8);
 INSERT 1
 > INSERT INTO caster (int8)          VALUES ('12'::citext);
@@ -1337,7 +1341,8 @@ SQLSTATE: 42804
 ERROR: value type int doesn't match type citext of column "citext"
 SQLSTATE: 42804
 > INSERT INTO caster (int4)          VALUES ('12'::text);
-INSERT 1
+ERROR: value type string doesn't match type int4 of column "int4"
+SQLSTATE: 42804
 > INSERT INTO caster (text)          VALUES ('12'::int4);
 INSERT 1
 > INSERT INTO caster (int4)          VALUES ('12'::citext);
@@ -1347,7 +1352,8 @@ SQLSTATE: 42804
 ERROR: value type int4 doesn't match type citext of column "citext"
 SQLSTATE: 42804
 > INSERT INTO caster (int2)          VALUES ('12'::text);
-INSERT 1
+ERROR: value type string doesn't match type int2 of column "int2"
+SQLSTATE: 42804
 > INSERT INTO caster (text)          VALUES ('12'::int2);
 INSERT 1
 > INSERT INTO caster (int2)          VALUES ('12'::citext);
@@ -1369,8 +1375,7 @@ SQLSTATE: 42804
 ERROR: value type inet doesn't match type citext of column "citext"
 SQLSTATE: 42804
 > INSERT INTO caster (timestamp)     VALUES ('1999-01-08 04:05:06'::text);
-ERROR: value type string doesn't match type timestamp of column "timestamp"
-SQLSTATE: 42804
+INSERT 1
 > INSERT INTO caster (text)          VALUES ('1999-01-08 04:05:06'::timestamp);
 ERROR: value type timestamp(9) doesn't match type string of column "text"
 SQLSTATE: 42804
@@ -1381,8 +1386,7 @@ SQLSTATE: 42804
 ERROR: value type timestamp(9) doesn't match type citext of column "citext"
 SQLSTATE: 42804
 > INSERT INTO caster (timestamptz)   VALUES ('1999-01-08 04:05:06'::text);
-ERROR: value type string doesn't match type timestamptz of column "timestamptz"
-SQLSTATE: 42804
+INSERT 1
 > INSERT INTO caster (text)          VALUES ('1999-01-08 04:05:06'::timestamptz);
 ERROR: value type timestamptz(9) doesn't match type string of column "text"
 SQLSTATE: 42804

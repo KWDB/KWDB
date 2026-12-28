@@ -25,7 +25,6 @@ insert into test2 select col4, col4, col5 from test1;
 insert into test2 select col1, 'test', col5 from test1;
 
 insert into test2 select col5, col3, col4 from test1;
-insert into test2 select col5, col5, col4 from test1;
 
 use defaultdb;
 drop database test cascade;
