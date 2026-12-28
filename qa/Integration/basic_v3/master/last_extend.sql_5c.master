@@ -27,47 +27,47 @@ INSERT 1
   2024-07-08 07:17:42.866+00:00 |  41 |  41 |   43 |   23
   2024-07-09 07:17:42.866+00:00 | 410 | 410 |   43 |   23
 (6 rows)
-> select last(a) from test1.t1;
+> select last(a) from test1.t1 order by 1;
   last
 --------
    410
 (1 row)
-> SELECT last(a, '2024-07-08 07:17:42.866'), last(b, '2024-07-08 07:17:42.866') FROM test1.t1;
+> SELECT last(a, '2024-07-08 07:17:42.866'), last(b, '2024-07-08 07:17:42.866') FROM test1.t1 order by 1;
   last | last
 -------+-------
     41 |   41
 (1 row)
-> SELECT last(a, '2024-07-08 07:17:41.866'), last(b, '2024-07-07 07:17:42.866') FROM test1.t1;
+> SELECT last(a, '2024-07-08 07:17:41.866'), last(b, '2024-07-07 07:17:42.866') FROM test1.t1 order by 1;
   last | last
 -------+-------
     31 | NULL
 (1 row)
-> SELECT sum(tag1),count(a),last(a, '2024-07-07 07:17:41.866'), last(b, '2024-07-09 07:17:42.866') FROM test1.t1;
+> SELECT sum(tag1),count(a),last(a, '2024-07-07 07:17:41.866'), last(b, '2024-07-09 07:17:42.866') FROM test1.t1 order by 1;
   sum | count | last | last
 ------+-------+------+-------
   173 |     6 | NULL |  410
 (1 row)
-> SELECT first(a),first(tag2),last(tag1),count(a),last(a, '2024-07-07 07:17:41.866'), last(b, '2024-07-09 07:17:42.866') FROM test1.t1;
+> SELECT first(a),first(tag2),last(tag1),count(a),last(a, '2024-07-07 07:17:41.866'), last(b, '2024-07-09 07:17:42.866') FROM test1.t1 order by 1;
   first | first | last | count | last | last
 --------+-------+------+-------+------+-------
       1 |     2 |   43 |     6 | NULL |  410
 (1 row)
-> select last(*) from test1.t1;
+> select last(*) from test1.t1 order by 1;
         last(k_timestamp)       | last(a) | last(b) | last(tag1) | last(tag2)
 --------------------------------+---------+---------+------------+-------------
   2024-07-09 07:17:42.866+00:00 |     410 |     410 |         43 |         23
 (1 row)
-> SELECT first(tag1),last(a,'2024-07-08 07:17:28.247'),first(b),last(b,'2024-07-08 07:17:32.047')  FROM test1.t1;
+> SELECT first(tag1),last(a,'2024-07-08 07:17:28.247'),first(b),last(b,'2024-07-08 07:17:32.047')  FROM test1.t1 order by 1;
   first | last | first | last
 --------+------+-------+-------
       2 |    1 |     2 |    2
 (1 row)
-> SELECT last(a, '2024-07-08 07:17:42.866'), last(b, '2024-07-08 07:17:42.866') FROM test1.t1 where k_timestamp < '2024-07-08 07:17:39.178';
+> SELECT last(a, '2024-07-08 07:17:42.866'), last(b, '2024-07-08 07:17:42.866') FROM test1.t1 where k_timestamp < '2024-07-08 07:17:39.178' order by 1;
   last | last
 -------+-------
     21 |   21
 (1 row)
-> SELECT max(a),max(tag1),count(a),last(a, '2024-07-07 07:17:41.866'), last(b, '2024-07-09 07:17:42.866') FROM test1.t1;
+> SELECT max(a),max(tag1),count(a),last(a, '2024-07-07 07:17:41.866'), last(b, '2024-07-09 07:17:42.866') FROM test1.t1 order by 1;
   max | max | count | last | last
 ------+-----+-------+------+-------
   410 |  43 |     6 | NULL |  410
@@ -102,22 +102,22 @@ INSERT 1
   2024-07-08 07:18:02.775+00:00 | 31 | 21 | 33   |    3
   2024-07-08 07:18:06.833+00:00 | 41 | 41 | 43   |   23
 (5 rows)
-> select last(*) from test1.t2;
+> select last(*) from test1.t2 order by 1;
         last(k_timestamp)       | last(a) | last(b) | last(tag1) | last(tag2)
 --------------------------------+---------+---------+------------+-------------
   2024-07-08 07:18:06.833+00:00 |      41 | 41      | 43         |         23
 (1 row)
-> SELECT first(tag1),last(a,'2024-07-08 07:18:02.247'),count(tag2),last(tag1),last(tag2,'2024-07-18 07:17:51.047'),count(tag1),last(b,'2024-07-18 07:18:40.047')  FROM test1.t2;
+> SELECT first(tag1),last(a,'2024-07-08 07:18:02.247'),count(tag2),last(tag1),last(tag2,'2024-07-18 07:17:51.047'),count(tag1),last(b,'2024-07-18 07:18:40.047')  FROM test1.t2 order by 1;
   first | last | count | last | last | count | last
 --------+------+-------+------+------+-------+-------
   2     |   21 |     5 | 43   |   23 |     5 | 41
 (1 row)
-> SELECT last(a,'2024-07-08 07:18:06.833')  FROM test1.t2;
+> SELECT last(a,'2024-07-08 07:18:06.833')  FROM test1.t2 order by 1;
   last
 --------
     41
 (1 row)
-> SELECT last(a,'2024-07-08 07:18:02.247'),last(tag1),last(tag2,'2024-07-18 07:17:51.047'),count(tag1)  FROM test1.t2;
+> SELECT last(a,'2024-07-08 07:18:02.247'),last(tag1),last(tag2,'2024-07-18 07:17:51.047'),count(tag1)  FROM test1.t2 order by 1;
   last | last | last | count
 -------+------+------+--------
     21 | 43   |   23 |     5
@@ -171,17 +171,389 @@ CREATE TABLE
 INSERT 1
 > INSERT INTO test_select_last_add.t1 VALUES(1,2,0,0,0,0,0,true,999999,' ',' ',' ',' ',' ',' ',' ',' ',' ',' ',' ',' ',' ',' ',' ',0,0,0,0,0,TRUE,' ',' ',' ',' ',' ',' ',' ',' ',' ',' ');
 INSERT 1
-> SELECT   last(code1,'0000-01-01 00:00:00')  LE FROM test_select_last_add.t1;
+> SELECT   last(code1,'0000-01-01 00:00:00')  LE FROM test_select_last_add.t1 order by 1;
    le
 --------
   NULL
 (1 row)
 > INSERT INTO test_select_last_add.t1 VALUES(-62167219200000,0,0,0,0,0,0,true,0,'','','','','','','','','','','','','','','',0,0,0,0,0,false,'','','','','','','','','','');
 INSERT 1
-> SELECT   last(code1,'0000-01-01 00:00:00')  LE FROM test_select_last_add.t1;
+> SELECT   last(code1,'0000-01-01 00:00:00')  LE FROM test_select_last_add.t1 order by 1;
   le
 ------
    0
 (1 row)
 > DROP DATABASE test_select_last_add cascade;
+DROP DATABASE
+> use defaultdb;
+SET
+> drop database test_last_extend_extra cascade;
+ERROR: database "test_last_extend_extra" does not exist
+SQLSTATE: 3D000
+> create ts database test_last_extend_extra;
+CREATE TS DATABASE
+> use test_last_extend_extra;
+SET
+> CREATE TABLE t1(
+    k_timestamp TIMESTAMPTZ(3) NOT NULL,
+    a INT,
+    b VARCHAR(20),
+    c TIMESTAMPTZ(3),
+    d TIMESTAMP(3),
+    e BIGINT,
+    f FLOAT8,
+    g BOOL,
+    h VARBYTES(20)
+) TAGS (tag1 INT NOT NULL, tag2 VARCHAR(10)) PRIMARY TAGS (tag1);
+CREATE TABLE
+> insert into t1 values('2024-01-01 00:00:03.000', 3, 'v3', '2024-01-01 00:03:00.000', '2024-01-01 00:03:00.000', 300, 3.5, true, 'cc', 1, 'a');
+INSERT 1
+> insert into t1 values('2024-01-01 00:00:01.000', 1, 'v1', '2024-01-01 00:01:00.000', '2024-01-01 00:01:00.000', 100, 1.5, true, 'aa', 1, 'a');
+INSERT 1
+> insert into t1 values('2024-01-01 00:00:04.000', 4, 'v4', '2024-01-01 00:04:00.000', '2024-01-01 00:04:00.000', 400, 4.5, false, 'dd', 1, 'a');
+INSERT 1
+> insert into t1 values('2024-01-01 00:00:02.000', 2, 'v2', '2024-01-01 00:02:00.000', '2024-01-01 00:02:00.000', 200, 2.5, false, 'bb', 1, 'a');
+INSERT 1
+> insert into t1 values('2024-01-01 00:00:05.000', NULL, 'v5', '2024-01-01 00:05:00.000', '2024-01-01 00:05:00.000', NULL, NULL, NULL, NULL, 1, 'a');
+INSERT 1
+> insert into t1 values('2024-01-01 00:00:06.000', 30, 'w3', '2024-01-01 01:06:00.000', '2024-01-01 01:06:00.000', 3000, 30.5, true, 'gg', 2, 'b');
+INSERT 1
+> insert into t1 values('2024-01-01 00:00:01.500', 10, 'w1', '2024-01-01 01:01:00.000', '2024-01-01 01:01:00.000', 1000, 10.5, true, 'ee', 2, 'b');
+INSERT 1
+> insert into t1 values('2024-01-01 00:00:03.500', 20, 'w2', '2024-01-01 01:03:00.000', '2024-01-01 01:03:00.000', 2000, 20.5, false, 'ff', 2, 'b');
+INSERT 1
+> insert into t1 values('2024-01-01 00:00:02.500', 100, 'z1', '2024-01-01 02:02:00.000', '2024-01-01 02:02:00.000', 5000, 50.5, false, 'hh', 3, 'c');
+INSERT 1
+> insert into t1 values('2024-01-01 00:00:04.200', 7, 'y4', '2024-01-01 02:04:00.000', '2024-01-01 02:04:00.000', 700, 7.5, true, 'yy', 4, 'd');
+INSERT 1
+> insert into t1 values('2024-01-01 00:00:02.200', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 4, 'd');
+INSERT 1
+> select * from t1 order by tag1, k_timestamp;
+          k_timestamp         |  a   |  b   |             c             |          d          |  e   |  f   |   g   |   h    | tag1 | tag2
+------------------------------+------+------+---------------------------+---------------------+------+------+-------+--------+------+-------
+  2024-01-01 00:00:01+00:00   |    1 | v1   | 2024-01-01 00:01:00+00:00 | 2024-01-01 00:01:00 |  100 |  1.5 | true  | \x6161 |    1 | a
+  2024-01-01 00:00:02+00:00   |    2 | v2   | 2024-01-01 00:02:00+00:00 | 2024-01-01 00:02:00 |  200 |  2.5 | false | \x6262 |    1 | a
+  2024-01-01 00:00:03+00:00   |    3 | v3   | 2024-01-01 00:03:00+00:00 | 2024-01-01 00:03:00 |  300 |  3.5 | true  | \x6363 |    1 | a
+  2024-01-01 00:00:04+00:00   |    4 | v4   | 2024-01-01 00:04:00+00:00 | 2024-01-01 00:04:00 |  400 |  4.5 | false | \x6464 |    1 | a
+  2024-01-01 00:00:05+00:00   | NULL | v5   | 2024-01-01 00:05:00+00:00 | 2024-01-01 00:05:00 | NULL | NULL | NULL  | NULL   |    1 | a
+  2024-01-01 00:00:01.5+00:00 |   10 | w1   | 2024-01-01 01:01:00+00:00 | 2024-01-01 01:01:00 | 1000 | 10.5 | true  | \x6565 |    2 | b
+  2024-01-01 00:00:03.5+00:00 |   20 | w2   | 2024-01-01 01:03:00+00:00 | 2024-01-01 01:03:00 | 2000 | 20.5 | false | \x6666 |    2 | b
+  2024-01-01 00:00:06+00:00   |   30 | w3   | 2024-01-01 01:06:00+00:00 | 2024-01-01 01:06:00 | 3000 | 30.5 | true  | \x6767 |    2 | b
+  2024-01-01 00:00:02.5+00:00 |  100 | z1   | 2024-01-01 02:02:00+00:00 | 2024-01-01 02:02:00 | 5000 | 50.5 | false | \x6868 |    3 | c
+  2024-01-01 00:00:02.2+00:00 | NULL | NULL | NULL                      | NULL                | NULL | NULL | NULL  | NULL   |    4 | d
+  2024-01-01 00:00:04.2+00:00 |    7 | y4   | 2024-01-01 02:04:00+00:00 | 2024-01-01 02:04:00 |  700 |  7.5 | true  | \x7979 |    4 | d
+(11 rows)
+> select last(a), first(a), lastts(a), firstts(a) from t1 order by 1;
+  last | first |          lastts           |          firstts
+-------+-------+---------------------------+----------------------------
+    30 |     1 | 2024-01-01 00:00:06+00:00 | 2024-01-01 00:00:01+00:00
+(1 row)
+> select last(a, '2024-01-01 00:00:00.000'), last(b, '2024-01-01 00:00:00.000') from t1 order by 1;
+  last | last
+-------+-------
+  NULL | NULL
+(1 row)
+> select last(a, '2024-01-01 00:00:01.000') from t1 order by 1;
+  last
+--------
+     1
+(1 row)
+> select last(a, '2024-01-01 00:00:03.000'), last(b, '2024-01-01 00:00:03.000'), last(c, '2024-01-01 00:00:03.000') from t1 order by 1;
+  last | last |           last
+-------+------+----------------------------
+     3 | v3   | 2024-01-01 00:03:00+00:00
+(1 row)
+> select last(a, '2024-01-01 00:00:04.500'), last(e, '2024-01-01 00:00:04.500') from t1 order by 1;
+  last | last
+-------+-------
+     7 |  700
+(1 row)
+> select last(a, '2024-01-01 00:00:05.000'), last(b, '2024-01-01 00:00:05.000') from t1 order by 1;
+  last | last
+-------+-------
+     7 | v5
+(1 row)
+> select last(a, '2024-01-01 00:00:06.000'), last(e, '2024-01-01 00:00:06.000') from t1 order by 1;
+  last | last
+-------+-------
+    30 | 3000
+(1 row)
+> select last(a, '2024-01-01 00:10:00.000'), last(h, '2024-01-01 00:10:00.000') from t1 order by 1;
+  last |  last
+-------+---------
+    30 | \x6767
+(1 row)
+> select last(*, '2024-01-01 00:00:03.000') from t1 order by 1;
+      last(k_timestamp)     | last(a) | last(b) |          last(c)          |       last(d)       | last(e) | last(f) | last(g) | last(h) | last(tag1) | last(tag2)
+----------------------------+---------+---------+---------------------------+---------------------+---------+---------+---------+---------+------------+-------------
+  2024-01-01 00:00:03+00:00 |       3 | v3      | 2024-01-01 00:03:00+00:00 | 2024-01-01 00:03:00 |     300 |     3.5 |  true   | \x6363  |          1 | a
+(1 row)
+> select last(a, '2024-01-01 00:00:03.000'::timestamptz), last(b, CAST('2024-01-01 00:00:04.000' AS TIMESTAMPTZ)) from t1 order by 1;
+  last | last
+-------+-------
+     3 | v4
+(1 row)
+> select last(a, '2970-01-01 00:00:00+00') from t1 order by 1;
+  last
+--------
+    30
+(1 row)
+> select last(a, '2970-01-01 00:00:01+00') from t1 order by 1;
+ERROR: the second parameter of last is out of range
+SQLSTATE: 0A000
+> select first(a), first(b), first(c), first(e), first(g), first(h) from t1 order by 1;
+  first | first |           first           | first | first | first
+--------+-------+---------------------------+-------+-------+---------
+      1 | v1    | 2024-01-01 00:01:00+00:00 |   100 | true  | \x6161
+(1 row)
+> select first(a, c), last(a, c), lastts(a, c), firstts(a, c) from t1 order by 1;
+  first | last |          lastts           |          firstts
+--------+------+---------------------------+----------------------------
+      1 |    7 | 2024-01-01 02:04:00+00:00 | 2024-01-01 00:01:00+00:00
+(1 row)
+> select last(a, c - 1s), last(b, c - 1s) from t1 order by 1;
+  last | last
+-------+-------
+     7 | y4
+(1 row)
+> select last(*, c) from t1 order by 1;
+       last(k_timestamp)      | last(a) | last(b) |          last(c)          |       last(d)       | last(e) | last(f) | last(g) | last(h) | last(tag1) | last(tag2)
+------------------------------+---------+---------+---------------------------+---------------------+---------+---------+---------+---------+------------+-------------
+  2024-01-01 00:00:04.2+00:00 |       7 | y4      | 2024-01-01 02:04:00+00:00 | 2024-01-01 02:04:00 |     700 |     7.5 |  true   | \x7979  |          4 | d
+(1 row)
+> select first(*, c) from t1 order by 1;
+     first(k_timestamp)     | first(a) | first(b) |         first(c)          |      first(d)       | first(e) | first(f) | first(g) | first(h) | first(tag1) | first(tag2)
+----------------------------+----------+----------+---------------------------+---------------------+----------+----------+----------+----------+-------------+--------------
+  2024-01-01 00:00:01+00:00 |        1 | v1       | 2024-01-01 00:01:00+00:00 | 2024-01-01 00:01:00 |      100 |      1.5 |   true   | \x6161   |           1 | a
+(1 row)
+> select lastts(*, c), firstts(*, c) from t1 order by 1;
+     lastts(k_timestamp)    |         lastts(a)         |         lastts(b)         |         lastts(c)         |         lastts(d)         |         lastts(e)         |         lastts(f)         |         lastts(g)         |         lastts(h)         |       lastts(tag1)        |       lastts(tag2)        |   firstts(k_timestamp)    |        firstts(a)         |        firstts(b)         |        firstts(c)         |        firstts(d)         |        firstts(e)         |        firstts(f)         |        firstts(g)         |        firstts(h)         |       firstts(tag1)       |       firstts(tag2)
+----------------------------+---------------------------+---------------------------+---------------------------+---------------------------+---------------------------+---------------------------+---------------------------+---------------------------+---------------------------+---------------------------+---------------------------+---------------------------+---------------------------+---------------------------+---------------------------+---------------------------+---------------------------+---------------------------+---------------------------+---------------------------+----------------------------
+  2024-01-01 02:04:00+00:00 | 2024-01-01 02:04:00+00:00 | 2024-01-01 02:04:00+00:00 | 2024-01-01 02:04:00+00:00 | 2024-01-01 02:04:00+00:00 | 2024-01-01 02:04:00+00:00 | 2024-01-01 02:04:00+00:00 | 2024-01-01 02:04:00+00:00 | 2024-01-01 02:04:00+00:00 | 2024-01-01 02:04:00+00:00 | 2024-01-01 02:04:00+00:00 | 2024-01-01 00:01:00+00:00 | 2024-01-01 00:01:00+00:00 | 2024-01-01 00:01:00+00:00 | 2024-01-01 00:01:00+00:00 | 2024-01-01 00:01:00+00:00 | 2024-01-01 00:01:00+00:00 | 2024-01-01 00:01:00+00:00 | 2024-01-01 00:01:00+00:00 | 2024-01-01 00:01:00+00:00 | 2024-01-01 00:01:00+00:00 | 2024-01-01 00:01:00+00:00
+(1 row)
+> select last(a, c), last(e, c), last(g, c), last(h, c) from t1 where tag1 = 1 order by 1;
+  last | last | last  |  last
+-------+------+-------+---------
+     4 |  400 | false | \x6464
+(1 row)
+> select lastts(a), firstts(a), last_row(a), first_row(a) from t1 order by 1;
+           lastts           |          firstts          | last_row | first_row
+----------------------------+---------------------------+----------+------------
+  2024-01-01 00:00:06+00:00 | 2024-01-01 00:00:01+00:00 |       30 |         1
+(1 row)
+> select lastts(a, c), firstts(a, c), last_row(a, c), first_row(a, c) from t1 order by 1;
+           lastts           |          firstts          | last_row | first_row
+----------------------------+---------------------------+----------+------------
+  2024-01-01 02:04:00+00:00 | 2024-01-01 00:01:00+00:00 |        7 |         1
+(1 row)
+> select last_row(a, '2024-01-01 00:00:03.000'), first_row(a, '2024-01-01 00:00:03.000') from t1 order by 1;
+ERROR: the second parameter is invalid
+SQLSTATE: 22023
+> select lastts(a, '2024-01-01 00:00:03.000') from t1 order by 1;
+ERROR: the second parameter is invalid
+SQLSTATE: 22023
+> select firstts(a, '2024-01-01 00:00:03.000') from t1 order by 1;
+ERROR: the second parameter is invalid
+SQLSTATE: 22023
+> select last(d), first(d), last(f), first(f), last(g), first(g), last(h), first(h) from t1 order by 1;
+         last         |        first        | last | first | last | first |  last  | first
+----------------------+---------------------+------+-------+------+-------+--------+---------
+  2024-01-01 01:06:00 | 2024-01-01 00:01:00 | 30.5 |   1.5 | true | true  | \x6767 | \x6161
+(1 row)
+> select count(a), sum(a), min(a), max(a), avg(a), last(a), first(a) from t1 order by 1;
+  count | sum | min | max |        avg        | last | first
+--------+-----+-----+-----+-------------------+------+--------
+      9 | 177 |   1 | 100 | 19.66666666666667 |   30 |     1
+(1 row)
+> select count(e), sum(e), min(e), max(e), last(e, '2024-01-01 00:00:06.000'), first(e, c) from t1 order by 1;
+  count |  sum  | min | max  | last | first
+--------+-------+-----+------+------+--------
+      9 | 12700 | 100 | 5000 | 3000 |   100
+(1 row)
+> select last(tag1, '2024-01-01 00:00:03.000'), last(tag2, '2024-01-01 00:00:03.000') from t1 order by 1;
+  last | last
+-------+-------
+     1 | a
+(1 row)
+> select tag1, last(a, '2024-01-01 00:00:03.000'), last(b, '2024-01-01 00:00:03.000'), first(a), count(*) from t1 group by tag1 order by tag1;
+  tag1 | last | last | first | count
+-------+------+------+-------+--------
+     1 |    3 | v3   |     1 |     5
+     2 |   10 | w1   |    10 |     3
+     3 |  100 | z1   |   100 |     1
+     4 | NULL | NULL |     7 |     2
+(4 rows)
+> select tag1, last(a, '2024-01-01 00:00:03.000'), first(a, c), last(c, c) from t1 group by tag1 order by tag1;
+  tag1 | last | first |           last
+-------+------+-------+----------------------------
+     1 |    3 |     1 | 2024-01-01 00:05:00+00:00
+     2 |   10 |    10 | 2024-01-01 01:06:00+00:00
+     3 |  100 |   100 | 2024-01-01 02:02:00+00:00
+     4 | NULL |     7 | 2024-01-01 02:04:00+00:00
+(4 rows)
+> select tag1, last(a, c), last(b, c), lastts(a, c) from t1 group by tag1 order by tag1;
+  tag1 | last | last |          lastts
+-------+------+------+----------------------------
+     1 |    4 | v5   | 2024-01-01 00:04:00+00:00
+     2 |   30 | w3   | 2024-01-01 01:06:00+00:00
+     3 |  100 | z1   | 2024-01-01 02:02:00+00:00
+     4 |    7 | y4   | 2024-01-01 02:04:00+00:00
+(4 rows)
+> select tag1, last(a, '2024-01-01 00:00:05.000'), first(b) from t1 group by tag1 having last(a, '2024-01-01 00:00:05.000') >= 3 order by tag1;
+  tag1 | last | first
+-------+------+--------
+     1 |    4 | v1
+     2 |   20 | w1
+     3 |  100 | z1
+     4 |    7 | y4
+(4 rows)
+> select tag1, tag2, last(a, '2024-01-01 00:00:06.000') from t1 group by tag1, tag2 order by tag1, tag2;
+  tag1 | tag2 | last
+-------+------+-------
+     1 | a    |    4
+     2 | b    |   30
+     3 | c    |  100
+     4 | d    |    7
+(4 rows)
+> select time_bucket(k_timestamp, '2s') bucket, last(a, c), first(a, c) from t1 group by bucket order by bucket;
+           bucket           | last | first
+----------------------------+------+--------
+  2024-01-01 00:00:00+00:00 |   10 |     1
+  2024-01-01 00:00:02+00:00 |  100 |     2
+  2024-01-01 00:00:04+00:00 |    7 |     4
+  2024-01-01 00:00:06+00:00 |   30 |    30
+(4 rows)
+> select last(a) from t1 where tag1 = 1 order by 1;
+  last
+--------
+     4
+(1 row)
+> select last(a, c) from t1 where tag1 = 2 and k_timestamp <= '2024-01-01 00:00:05.000' order by 1;
+  last
+--------
+    20
+(1 row)
+> select last(a, '2024-01-01 00:00:03.000') from t1 where tag1 = 4 order by 1;
+  last
+--------
+  NULL
+(1 row)
+> select last(a, '2024-01-01 00:00:04.200') from t1 where tag1 = 4 order by 1;
+  last
+--------
+     7
+(1 row)
+> select last(a) from t1 where k_timestamp > '2030-01-01 00:00:00' order by 1;
+  last
+--------
+  NULL
+(1 row)
+> select last(a, '2024-01-01 00:00:06.000') from t1 where k_timestamp > '2030-01-01 00:00:00' order by 1;
+  last
+--------
+  NULL
+(1 row)
+> select count(*), last(a, '2024-01-01 00:00:06.000') from t1 where 1 = 0 order by 1;
+  count | last
+--------+-------
+      0 | NULL
+(1 row)
+> select last(a, '2024-01-01 00:00:05.000') from t1 where a is null order by 1;
+  last
+--------
+  NULL
+(1 row)
+> CREATE TABLE t_ns(
+    k_timestamp TIMESTAMPTZ(9) NOT NULL,
+    a INT,
+    c TIMESTAMPTZ(9)
+) TAGS (tag1 INT NOT NULL) PRIMARY TAGS (tag1);
+CREATE TABLE
+> insert into t_ns values('2024-01-01 00:00:00.123456789', 1, '2024-01-01 00:00:10.111111111', 1);
+INSERT 1
+> insert into t_ns values('2024-01-01 00:00:01.987654321', 2, '2024-01-01 00:00:11.222222222', 1);
+INSERT 1
+> insert into t_ns values('2024-01-01 00:00:02.000000001', 3, '2024-01-01 00:00:12.333333333', 1);
+INSERT 1
+> select * from t_ns order by k_timestamp;
+              k_timestamp             | a |                  c                  | tag1
+--------------------------------------+---+-------------------------------------+-------
+  2024-01-01 00:00:00.123456789+00:00 | 1 | 2024-01-01 00:00:10.111111111+00:00 |    1
+  2024-01-01 00:00:01.987654321+00:00 | 2 | 2024-01-01 00:00:11.222222222+00:00 |    1
+  2024-01-01 00:00:02.000000001+00:00 | 3 | 2024-01-01 00:00:12.333333333+00:00 |    1
+(3 rows)
+> select last(a), last(a, '2024-01-01 00:00:01.000000000'), last(a, '2024-01-01 00:00:01.987654321') from t_ns order by 1;
+  last | last | last
+-------+------+-------
+     3 |    1 |    2
+(1 row)
+> select last(a, c), lastts(a, c), first(a, c) from t_ns order by 1;
+  last |               lastts                | first
+-------+-------------------------------------+--------
+     3 | 2024-01-01 00:00:12.333333333+00:00 |     1
+(1 row)
+> select last(a, '2262-01-01 00:00:00+00') from t_ns order by 1;
+  last
+--------
+     3
+(1 row)
+> select last(a, '2262-01-01 00:00:01+00') from t_ns order by 1;
+ERROR: the second parameter of last is out of range
+SQLSTATE: 0A000
+> select last(a, 123) from t1 order by 1;
+ERROR: the second parameter is invalid
+SQLSTATE: 22023
+> select last(a, 'abc') from t1 order by 1;
+ERROR: the second parameter of last must be of timestamptz type
+SQLSTATE: 42804
+> select last(a, '2024-01-01 00:00:03.000') from t1 where tag1 = 1 and k_timestamp between '2024-01-01 00:00:02.000' and '2024-01-01 00:00:04.000' order by 1;
+  last
+--------
+     3
+(1 row)
+> select last(a) from t1 where tag1 = 4 and k_timestamp between '2024-01-01 00:00:02.000' and '2024-01-01 00:00:03.000' order by 1;
+  last
+--------
+  NULL
+(1 row)
+> select last(e, e) from t1 order by 1;
+ERROR: the second parameter is invalid
+SQLSTATE: 22023
+> select last(a, d) from t1 order by 1;
+ERROR: the second parameter is invalid
+SQLSTATE: 22023
+> select last(x, y) from (select a as x, c as y from t1) s order by 1;
+  last
+--------
+     7
+(1 row)
+> with cte as (select a, c from t1 where tag1 <= 2) select last(a, c), first(a, c) from cte order by 1;
+  last | first
+-------+--------
+    30 |     1
+(1 row)
+> use defaultdb;
+SET
+> drop database test_last_extend_rel cascade;
+ERROR: database "test_last_extend_rel" does not exist
+SQLSTATE: 3D000
+> create database test_last_extend_rel;
+CREATE DATABASE
+> use test_last_extend_rel;
+SET
+> create table rt(a int, ts timestamptz);
+CREATE TABLE
+> insert into rt values (1, '2024-01-01 00:00:01'), (2, '2024-01-01 00:00:02'), (3, '2024-01-01 00:00:03');
+INSERT 3
+> select last(a, '2024-01-01 00:00:02') from rt order by 1;
+ERROR: last() can only be used in timeseries table query or subquery when the second parameter is a const
+SQLSTATE: 0A000
+> select first(a, '2024-01-01 00:00:02') from rt order by 1;
+ERROR: the second parameter is invalid
+SQLSTATE: 22023
+> use defaultdb;
+SET
+> drop database test_last_extend_rel cascade;
+DROP DATABASE
+> drop database test_last_extend_extra cascade;
 DROP DATABASE
