@@ -68,7 +68,7 @@ pid_t getProcessPidByName(const char *proc_name)
   FILE *fp;
   char cmd[200] = {'\0'};
   pid_t pid = -1;
-  sprintf(cmd, "pidof %s", proc_name);
+  snprintf(cmd, sizeof(cmd), "pidof %s", proc_name);
 
   if((fp = popen(cmd, "r")) != NULL)
   {
@@ -77,11 +77,11 @@ pid_t getProcessPidByName(const char *proc_name)
     {
       pid = atoi(buf);
     }
+    pclose(fp);
   }
 
   printf("pid = %d \n", pid);
 
-  pclose(fp);
   return pid;
 }
 
@@ -89,7 +89,7 @@ void exec_cmd(const char *cmd, std::string& result) {
   char buf_ps[1024];
   char ps[1024]={0};
   FILE *ptr;
-  strcpy(ps, cmd);
+  snprintf(ps, sizeof(ps), "%s", cmd);
   if ((ptr = popen(ps, "r")) != nullptr) {
     while (fgets(buf_ps, 1024, ptr) != nullptr) {
       result = buf_ps;
