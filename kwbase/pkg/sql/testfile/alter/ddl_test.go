@@ -158,7 +158,6 @@ func TestAlterScheduleOptions(t *testing.T) {
 	require.Error(t, err)
 }
 
-
 func TestAlterStreamIntegration(t *testing.T) {
 	defer leaktest.AfterTest(t)()
 
@@ -258,8 +257,6 @@ func TestAlterStreamOptions(t *testing.T) {
 	_, err = db.Exec(`ALTER STREAM test_stream_all_opts SET OPTIONS (buffer_size = '4GiB')`)
 	require.NoError(t, err)
 }
-
-
 
 func TestAlterTableIntegration(t *testing.T) {
 	defer leaktest.AfterTest(t)()
