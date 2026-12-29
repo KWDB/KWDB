@@ -21,7 +21,7 @@ select count(*) from tsdb1.ts_t4;
 select count(1) from tsdb1.ts_t3;
 select count(1) from tsdb1.ts_t4;
 -- kill: c1,c2,c3,c5
--- sleep: 10s
+-- sleep: 60s
 
 -- restart: c1,c2,c3,c4,c5
 
