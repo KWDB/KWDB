@@ -27,7 +27,7 @@ constexpr k_int64 OptimalDiskDataSize = 131072;  // 128k
 
 KStatus HeapSortContainer::Init() {
   mem_chunk_ptr_ = std::make_unique<DataChunk>(col_info_, col_num_, capacity_);
-  if (mem_chunk_ptr_ == nullptr) {
+  if (nullptr == mem_chunk_ptr_.get()) {
     return FAIL;
   }
   if (!mem_chunk_ptr_->Initialize()) {

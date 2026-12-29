@@ -227,7 +227,7 @@ KStatus RouterOutboundOperator::Channel::AddRowsSelective(
 
   if (chunks_[driver_sequence] == nullptr) {
     chunks_[driver_sequence] = std::make_unique<DataChunk>(chunk->GetColumnInfo(), chunk->ColumnNum(), CAPACITY_SIZE);
-    if (chunks_[driver_sequence] == nullptr) {
+    if (nullptr == chunks_[driver_sequence].get()) {
       EEPgErrorInfo::SetPgErrorInfo(ERRCODE_OUT_OF_MEMORY, "Insufficient memory");
       return KStatus::FAIL;
     }
@@ -248,7 +248,7 @@ KStatus RouterOutboundOperator::Channel::AddRowsSelective(
       chunks_[driver_sequence]->Reset();
     } else {
       chunks_[driver_sequence] = std::make_unique<DataChunk>(chunk->GetColumnInfo(), chunk->ColumnNum(), CAPACITY_SIZE);
-      if (chunks_[driver_sequence] == nullptr) {
+      if (nullptr == chunks_[driver_sequence].get()) {
         EEPgErrorInfo::SetPgErrorInfo(ERRCODE_OUT_OF_MEMORY, "Insufficient memory");
         return KStatus::FAIL;
       }
