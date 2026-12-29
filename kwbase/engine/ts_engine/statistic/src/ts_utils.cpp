@@ -279,7 +279,7 @@ std::vector<byte> EncodeVarintAscending(std::vector<uint8_t>& b, int64_t v) {
       b.push_back(static_cast<byte>(v >> 16));
       b.push_back(static_cast<byte>(v >> 8));
       b.push_back(static_cast<byte>(v));
-    } else if (v >= -0xFFFFFFFF) {
+    } else if (v >= -0xFFFFFFFFLL) {
       b.push_back(IntMin + 4);
       b.push_back(static_cast<byte>(v >> 24));
       b.push_back(static_cast<byte>(v >> 16));

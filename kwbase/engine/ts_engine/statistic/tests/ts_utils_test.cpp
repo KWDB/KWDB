@@ -259,4 +259,24 @@ TEST(TestUtils, EncodeStringAscending) {
   EXPECT_EQ(result, expected);
 }
 
+TEST(TestUtils, EncodeVarintAscendingNegative) {
+  std::vector<uint8_t> b;
+  // -100000000 lies in [-4294967295, -16777216) and must take the 4-data-byte
+  // branch (tag IntMin+4 = 132 + 4 bytes). Before the fix, "-0xFFFFFFFF" was
+  // an unsigned int wrap (+4294967295), so the condition was always false for
+  // negative v and the value was encoded with tag IntMin+3 = 131 and 5 data
+  // bytes, deviating from the reference varint ascending encoding.
+  auto result = kwdbts::EncodeVarintAscending(b, -100000000);
+  EXPECT_EQ(result, std::vector<byte>({132, 250, 10, 31, 0}));
+}
+
+TEST(TestUtils, EncodeVarintAscendingNegativeBoundary) {
+  // Both boundaries of the 4-data-byte branch must encode to 5 total bytes.
+  for (int64_t v : {-16777216LL, -4294967295LL}) {
+    std::vector<uint8_t> b;
+    auto result = kwdbts::EncodeVarintAscending(b, v);
+    EXPECT_EQ(result.size(), 5) << "v = " << v;
+  }
+}
+
 }  // namespace kwdbts
