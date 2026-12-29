@@ -70,6 +70,8 @@ TEST(CastUtilsTest, ParsesNumericFragmentsAndOverflowChecks) {
   char empty_int_string[] = "";
   EXPECT_EQ(fetchNum2(empty_int_string, fetched), KStatus::FAIL);
 
+  EXPECT_EQ(fetchNum2(nullptr, fetched), KStatus::FAIL);
+
   char int_overflow[] = "9223372036854775808";
   EXPECT_EQ(fetchNum2(int_overflow, fetched), KStatus::FAIL);
 

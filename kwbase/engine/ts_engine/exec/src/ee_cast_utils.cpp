@@ -65,7 +65,8 @@ int fetchNum0(char *&ptr, int &positive, char *&realStart) {
 KStatus fetchNum2(char *ptr, int64_t &num) {
   if (ptr == nullptr || *ptr == '\0') {  // fetch nothing
     const KString &msg =
-        "could not parse \"" + std::string(ptr) + "\" as type int";
+        "could not parse \"" + std::string(ptr != nullptr ? ptr : "") +
+        "\" as type int";
     EEPgErrorInfo::SetPgErrorInfo(ERRCODE_INVALID_TEXT_REPRESENTATION,
                                   msg.c_str());
     return FAIL;
