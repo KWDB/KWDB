@@ -15,6 +15,7 @@ import (
 	"context"
 	"testing"
 
+	"gitee.com/kwbasedb/kwbase/pkg/sql/common"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/sqlbase"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/tests"
 	"gitee.com/kwbasedb/kwbase/pkg/testutils/serverutils"
@@ -29,7 +30,7 @@ func TestNoSchemaInsertTimestampCol(t *testing.T) {
 	defer leaktest.AfterTest(t)()
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, sqlDB, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 	r := sqlutils.MakeSQLRunner(sqlDB)

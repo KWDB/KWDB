@@ -30,6 +30,7 @@ import (
 	"testing"
 
 	"gitee.com/kwbasedb/kwbase/pkg/clusterversion"
+	"gitee.com/kwbasedb/kwbase/pkg/sql/common"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/tests"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/types"
 	"gitee.com/kwbasedb/kwbase/pkg/testutils/serverutils"
@@ -159,7 +160,7 @@ func TestCreateTSTable(t *testing.T) {
 	defer leaktest.AfterTest(t)()
 
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 
 	s, rawDB, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(context.TODO())

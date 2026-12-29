@@ -9,12 +9,13 @@
 // MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 // See the Mulan PSL v2 for more details.
 
-package sql
+package alter_test
 
 import (
 	"context"
 	"testing"
 
+	"gitee.com/kwbasedb/kwbase/pkg/sql/common"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/tests"
 	"gitee.com/kwbasedb/kwbase/pkg/testutils/serverutils"
 	"gitee.com/kwbasedb/kwbase/pkg/util/leaktest"
@@ -26,7 +27,7 @@ func TestAlterTableAddColumn(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -66,7 +67,7 @@ func TestAlterTableDropColumn(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -104,7 +105,7 @@ func TestAlterTableRenameColumn(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -132,7 +133,7 @@ func TestAlterTableAlterColumnType(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -160,7 +161,7 @@ func TestAlterTableSetNotNull(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -190,7 +191,7 @@ func TestAlterTableDropNotNull(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -210,7 +211,7 @@ func TestAlterTableSetDefault(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -238,7 +239,7 @@ func TestAlterTableAddConstraint(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -262,7 +263,7 @@ func TestAlterTableDropConstraint(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -290,7 +291,7 @@ func TestAlterTableRenameConstraint(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -310,7 +311,7 @@ func TestAlterTableRenameTable(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -336,7 +337,7 @@ func TestAlterTableSetPrimaryKey(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -356,7 +357,7 @@ func TestAlterTSTableAddTag(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -380,7 +381,7 @@ func TestAlterTSTableDropTag(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -408,7 +409,7 @@ func TestAlterTSTableRenameTag(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -436,7 +437,7 @@ func TestAlterTSTableAlterTagType(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -456,7 +457,7 @@ func TestAlterTSTableSetRetentions(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -488,7 +489,7 @@ func TestAlterTSTableSetRetentions(t *testing.T) {
 
 // 	ctx := context.Background()
 // 	params, _ := tests.CreateTestServerParams()
-// 	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+// 	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 // 	s, db, _ := serverutils.StartServer(t, params)
 // 	defer s.Stopper().Stop(ctx)
 
@@ -512,7 +513,7 @@ func TestAlterTableIfExists(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -536,7 +537,7 @@ func TestAlterTableErrors(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 

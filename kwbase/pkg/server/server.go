@@ -104,6 +104,7 @@ import (
 	"gitee.com/kwbasedb/kwbase/pkg/settings/cluster"
 	"gitee.com/kwbasedb/kwbase/pkg/sql"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/colexec"
+	"gitee.com/kwbasedb/kwbase/pkg/sql/common"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/distsql"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/execinfra"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/execinfrapb"
@@ -1088,7 +1089,7 @@ func NewServer(cfg Config, stopper *stop.Stopper) (*Server, error) {
 		execCfg.SchemaChangerTestingKnobs = new(sql.SchemaChangerTestingKnobs)
 	}
 	if tsSchemaChangerTestingKnobs := s.cfg.TestingKnobs.TSSchemaChanger; tsSchemaChangerTestingKnobs != nil {
-		execCfg.TSSchemaChangerTestingKnobs = tsSchemaChangerTestingKnobs.(*sql.TSSchemaChangerTestingKnobs)
+		execCfg.TSSchemaChangerTestingKnobs = tsSchemaChangerTestingKnobs.(*common.TSSchemaChangerTestingKnobs)
 	}
 	if gcJobTestingKnobs := s.cfg.TestingKnobs.GCJob; gcJobTestingKnobs != nil {
 		execCfg.GCJobTestingKnobs = gcJobTestingKnobs.(*sql.GCJobTestingKnobs)

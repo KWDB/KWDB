@@ -104,13 +104,6 @@ type TSSchemaChangeWorker struct {
 	healthyNodes []roachpb.NodeID
 }
 
-// TSSchemaChangerTestingKnobs is for testing the TS Schema Changer.
-// Only create metadata for ts table.
-type TSSchemaChangerTestingKnobs struct{}
-
-// ModuleTestingKnobs is part of the base.ModuleTestingKnobs interface.
-func (*TSSchemaChangerTestingKnobs) ModuleTestingKnobs() {}
-
 // Resume is part of the jobs.Resumer interface.
 func (r *tsSchemaChangeResumer) Resume(
 	ctx context.Context, phs interface{}, resultsCh chan<- tree.Datums,

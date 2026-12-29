@@ -54,6 +54,7 @@ import (
 	"gitee.com/kwbasedb/kwbase/pkg/settings"
 	"gitee.com/kwbasedb/kwbase/pkg/settings/cluster"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/colexec"
+	"gitee.com/kwbasedb/kwbase/pkg/sql/common"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/distsql"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/execinfra"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/gcjob/gcjobnotifier"
@@ -663,7 +664,7 @@ type ExecutorConfig struct {
 
 	StreamingTestingKnobs *StreamingTestingKnobs
 
-	TSSchemaChangerTestingKnobs *TSSchemaChangerTestingKnobs
+	TSSchemaChangerTestingKnobs *common.TSSchemaChangerTestingKnobs
 
 	// Caches updated by DistSQL.
 	RangeDescriptorCache *kvcoord.RangeDescriptorCache

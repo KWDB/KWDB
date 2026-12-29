@@ -19,6 +19,7 @@ import (
 	"gitee.com/kwbasedb/kwbase/pkg/base"
 	"gitee.com/kwbasedb/kwbase/pkg/kv"
 	"gitee.com/kwbasedb/kwbase/pkg/security"
+	"gitee.com/kwbasedb/kwbase/pkg/sql/common"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/sqlbase"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/tests"
 	"gitee.com/kwbasedb/kwbase/pkg/testutils"
@@ -346,7 +347,7 @@ func TestCreateTsStatsPlanDirect(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, sqlDB, kvDB := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -439,7 +440,7 @@ func TestCreateTsStatsPlanDirectInvalidColumn(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, sqlDB, kvDB := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 

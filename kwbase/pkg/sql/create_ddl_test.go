@@ -15,6 +15,7 @@ import (
 	"context"
 	"testing"
 
+	"gitee.com/kwbasedb/kwbase/pkg/sql/common"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/sem/tree"
 	"gitee.com/kwbasedb/kwbase/pkg/sql/tests"
 	"gitee.com/kwbasedb/kwbase/pkg/testutils/serverutils"
@@ -68,7 +69,7 @@ func TestCreateSharedIndex(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -311,7 +312,7 @@ func TestCreateDatabaseIntegration(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -353,7 +354,7 @@ func TestCreateDatabaseErrors(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -415,7 +416,7 @@ func TestCreateDatabaseOptions(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -672,7 +673,7 @@ func TestCreateIndexIntegration(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -712,7 +713,7 @@ func TestCreateIndexErrors(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -746,7 +747,7 @@ func TestCreateUniqueIndex(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -778,7 +779,7 @@ func TestCreateTAGIndexIntegration(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -808,7 +809,7 @@ func TestCreateTAGIndexErrors(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -1083,7 +1084,7 @@ func TestCreateStatsIntegration(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -1115,7 +1116,7 @@ func TestCreateStatsErrors(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -1155,7 +1156,7 @@ func TestCreateStatsTSTableIntegration(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -1183,7 +1184,7 @@ func TestCreateStatsTSTableErrors(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -1219,7 +1220,7 @@ func TestCreateStatsOptions(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -1263,7 +1264,7 @@ func TestCreateStreamIntegration(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -1293,7 +1294,7 @@ func TestCreateStreamErrors(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -1323,7 +1324,7 @@ func TestCreateStreamOptions(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
@@ -1389,7 +1390,7 @@ func TestCreateStreamWithQuery(t *testing.T) {
 
 	ctx := context.Background()
 	params, _ := tests.CreateTestServerParams()
-	params.Knobs.TSSchemaChanger = &TSSchemaChangerTestingKnobs{}
+	params.Knobs.TSSchemaChanger = &common.TSSchemaChangerTestingKnobs{}
 	s, db, _ := serverutils.StartServer(t, params)
 	defer s.Stopper().Stop(ctx)
 
