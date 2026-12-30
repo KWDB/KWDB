@@ -868,6 +868,9 @@ message TSCol {
   optional roachpb.VariableLengthType variable_length_type = 5;
   optional roachpb.KWDBKTSColumn.ColumnType column_type = 6;
   optional bool nullable = 7;
+  optional string encode_algo = 8;
+  optional string compress_algo = 9;
+  optional string compress_level = 10;
 }
 
 message Expression {
