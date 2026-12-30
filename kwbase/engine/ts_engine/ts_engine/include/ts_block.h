@@ -307,7 +307,7 @@ class TsBlockSpan {
     }
     return convert_->GetPreCount(this, scan_idx, ts_scan_stats, count);
   }
-  KStatus GetCount(uint32_t scan_idx, TsScanStats* ts_scan_stats, uint16_t& count);
+  KStatus GetCount(uint32_t scan_idx, TsScanStats* ts_scan_stats, uint32_t& count);
 
   KStatus GetPreSum(uint32_t scan_idx, TsScanStats* ts_scan_stats, void* &pre_sum, bool& is_overflow) {
     if (!convert_) {

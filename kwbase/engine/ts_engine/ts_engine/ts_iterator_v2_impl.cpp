@@ -347,7 +347,7 @@ KStatus TsStorageIteratorImpl::isBlockFiltered(std::shared_ptr<TsBlockSpan>& blo
               is_all_not_null = true;
             }
           } else {
-            uint16_t col_count{0};
+            uint32_t col_count{0};
             ret = block_span->GetCount(col_id, ts_scan_stats, col_count);
             if (ret != KStatus::SUCCESS) {
               return KStatus::FAIL;
@@ -376,7 +376,7 @@ KStatus TsStorageIteratorImpl::isBlockFiltered(std::shared_ptr<TsBlockSpan>& blo
               is_all_null = true;
             }
           } else {
-            uint16_t col_count{0};
+            uint32_t col_count{0};
             ret = block_span->GetCount(col_id, ts_scan_stats, col_count);
             if (ret != KStatus::SUCCESS) {
               return KStatus::FAIL;
@@ -3219,7 +3219,7 @@ KStatus TsAggIteratorImpl::UpdateAggregation(std::shared_ptr<TsBlockSpan>& block
     if (block_span->IsColNotNull(kw_col_idx)) {
       KUint64(final_agg_data_[idx].data) += block_span->GetRowNum();
     } else {
-      uint16_t count = 0;
+      uint32_t count = 0;
       ret = block_span->GetCount(kw_col_idx, ts_scan_stats, count);
       if (ret != KStatus::SUCCESS) {
         return KStatus::FAIL;

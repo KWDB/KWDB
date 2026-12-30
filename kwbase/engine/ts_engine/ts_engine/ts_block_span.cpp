@@ -602,9 +602,15 @@ void TsBlockSpan::SplitBack(int row_num, shared_ptr<TsBlockSpan>& back_span) {
   SplitBackImpl(row_num, back_span);
 }
 
-KStatus TsBlockSpan::GetCount(uint32_t scan_idx, TsScanStats* ts_scan_stats, uint16_t& count) {
+KStatus TsBlockSpan::GetCount(uint32_t scan_idx, TsScanStats* ts_scan_stats, uint32_t& count) {
   if (has_pre_agg_) {
-    return GetPreCount(scan_idx, ts_scan_stats, count);
+    uint16_t pre_count = 0;
+    auto s = GetPreCount(scan_idx, ts_scan_stats, pre_count);
+    if (s != KStatus::SUCCESS) {
+      return s;
+    }
+    count = pre_count;
+    return KStatus::SUCCESS;
   }
 
   std::unique_ptr<TsBitmapBase> bitmap;

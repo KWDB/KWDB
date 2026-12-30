@@ -2558,3 +2558,80 @@ TEST_F(TsEngineV2Test, IsTableDroppedTest) {
     EXPECT_TRUE(is_dropped);
   }
 }
+
+TEST_F(TsEngineV2Test, MemSegmentCountExceedingUint16) {
+  TSTableID table_id = 54323;
+  roachpb::CreateTsTable pb_meta;
+  std::vector<roachpb::DataType> metric_type{roachpb::TIMESTAMP, roachpb::INT};
+  ConstructRoachpbTableWithTypes(&pb_meta, table_id, metric_type);
+  std::shared_ptr<TsTable> ts_table;
+  auto s = engine_->CreateTsTable(ctx_, table_id, &pb_meta, ts_table);
+  ASSERT_EQ(s, KStatus::SUCCESS);
+
+  std::shared_ptr<TsTableSchemaManager> schema_mgr;
+  bool is_dropped = false;
+  s = engine_->GetTableSchemaMgr(ctx_, table_id, is_dropped, schema_mgr);
+  ASSERT_EQ(s, KStatus::SUCCESS);
+  const std::vector<AttributeInfo>* metric_schema{nullptr};
+  s = schema_mgr->GetMetricMeta(1, &metric_schema);
+  ASSERT_EQ(s, KStatus::SUCCESS);
+  std::vector<TagInfo> tag_schema;
+  s = schema_mgr->GetTagMeta(1, tag_schema);
+  ASSERT_EQ(s, KStatus::SUCCESS);
+
+  uint16_t inc_entity_cnt = 0;
+  uint32_t inc_unordered_cnt = 0;
+  DedupResult dedup_result{0, 0, 0, TSSlice{nullptr, 0}};
+  constexpr int kRows = 70000;
+  timestamp64 start_ts = 10086000;
+  auto payload = GenRowPayload(*metric_schema, tag_schema, table_id, 1, 1, kRows, start_ts);
+  s = engine_->PutData(ctx_, table_id, 0, &payload, 1, 0,
+                       &inc_entity_cnt, &inc_unordered_cnt, &dedup_result);
+  free(payload.data);
+  ASSERT_EQ(s, KStatus::SUCCESS);
+
+  auto pkey = GetPrimaryKey(table_id, 1);
+  uint32_t entity_id = 0;
+  uint32_t vgroup_id = 0;
+  auto ts_table_v2 = std::dynamic_pointer_cast<TsTableImpl>(ts_table);
+  ASSERT_NE(ts_table_v2, nullptr);
+  ts_table_v2->GetSchemaManager()->GetTagTable()->hasPrimaryKey(
+      pkey.data(), pkey.length(), entity_id, vgroup_id);
+  auto vgroup = engine_->GetTsVGroup(vgroup_id);
+  ASSERT_NE(vgroup, nullptr);
+
+  for (int phase = 0; phase < 2; ++phase) {
+    if (phase == 1) {
+      s = engine_->FlushVGroups(ctx_);
+      ASSERT_EQ(s, KStatus::SUCCESS);
+    }
+    TsStorageIterator* ts_iter = nullptr;
+    KwTsSpan ts_span = {INT64_MIN, INT64_MAX};
+    std::vector<k_uint32> scan_cols = {0};
+    std::vector<Sumfunctype> scan_agg_types = {Sumfunctype::COUNT};
+    std::shared_ptr<MMapMetricsTable> schema;
+    ASSERT_EQ(schema_mgr->GetMetricSchema(1, &schema), KStatus::SUCCESS);
+    std::vector<uint32_t> entity_ids = {entity_id};
+    std::vector<KwTsSpan> ts_spans = {ts_span};
+    std::vector<BlockFilter> block_filter = {};
+    std::vector<k_int32> agg_extend_cols = {};
+    std::vector<timestamp64> ts_points = {};
+    FillParams fill_params;
+    s = vgroup->GetIterator(ctx_, 1, entity_ids, ts_spans, block_filter,
+                            scan_cols, scan_cols, agg_extend_cols,
+                            scan_agg_types, schema_mgr, schema, &ts_iter, vgroup,
+                            ts_points, false, false, UINT64_MAX, fill_params);
+    ASSERT_EQ(s, KStatus::SUCCESS);
+    ResultSet res{static_cast<k_uint32>(scan_cols.size())};
+    k_uint32 count = 0;
+    bool is_finished = false;
+    ASSERT_EQ(ts_iter->Next(&res, &count, &is_finished), KStatus::SUCCESS);
+    ASSERT_EQ(is_finished, false);
+    ASSERT_EQ(count, 1);
+    EXPECT_EQ(KUint64(res.data[0][0]->mem), static_cast<uint64_t>(kRows));
+    ASSERT_EQ(ts_iter->Next(&res, &count, &is_finished), KStatus::SUCCESS);
+    ASSERT_EQ(is_finished, true);
+    ASSERT_EQ(count, 0);
+    delete ts_iter;
+  }
+}
