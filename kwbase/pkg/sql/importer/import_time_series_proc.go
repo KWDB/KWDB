@@ -492,19 +492,17 @@ func (t *timeSeriesImportInfo) saveRejectedToFile(
 	return nil
 }
 
-// setType record colID type for fast convert
-func (t *timeSeriesImportInfo) setType(id int, val oid.Oid) {
-	t.m1.Lock()
-	defer t.m1.Unlock()
-	t.tsColTypeMap[id] = val
-}
-
-// getType read ts col type for fast convert
-func (t *timeSeriesImportInfo) getType(id int) (oid.Oid, bool) {
-	t.m1.RLock()
-	defer t.m1.RUnlock()
-	oid, ok := t.tsColTypeMap[id]
-	return oid, ok
+// parseTimestampInt parses an epoch timestamp from its decimal integer form.
+// It returns ok=false when the value is not a valid integer or falls outside
+// the supported timestamp range, letting the caller fall back to the regular
+// text parser so error reporting stays unchanged.
+func parseTimestampInt(s string) (tree.Datum, bool) {
+	i, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || i < tree.TsMinTimestamp || i > tree.TsMaxTimestamp {
+		return nil, false
+	}
+	dVal := tree.DInt(i)
+	return &dVal, true
 }
 
 // recordBatch represents recordBatch of data to convert.
@@ -998,25 +996,23 @@ func (t *timeSeriesImportInfo) generateDatums(
 			}
 		} else {
 			switch (col.Type).Family() {
-			case types.StringFamily, types.TimestampTZFamily:
-				// for fast convert column TimestampTZ string to datums. get from record . if ever record . use fast convert int64/string to convert col
-				if v, ok := t.getType(valIdx); ok && v != 0 {
-					typ := types.OidToType[v]
-					switch typ.Family() {
-					case types.IntFamily:
-						t1, err1 := strconv.ParseInt(*field, 10, 64)
-						if err1 != nil {
-							inputDatums[valIdx], err = tree.TSParseAndRequireString(col.Name, &col.Type, *field, evalCtx, t.opts.TimeZone)
-							t.setType(valIdx, inputDatums[valIdx].ResolvedType().Oid())
-						} else {
-							inputDatums[valIdx] = (*tree.DInt)(&t1)
-						}
-					default:
-						inputDatums[valIdx], err = tree.TSParseAndRequireString(col.Name, &col.Type, *field, evalCtx, t.opts.TimeZone)
-					}
+			case types.StringFamily:
+				// String columns have no integer fast path; parse directly.
+				inputDatums[valIdx], err = tree.TSParseAndRequireString(col.Name, &col.Type, *field, evalCtx, t.opts.TimeZone)
+				if err != nil {
+					return nil, "", err
+				}
+			case types.TimestampTZFamily:
+				// CSV timestamps are commonly epoch integers, so try the cheap
+				// integer path first and fall back to full text parsing. This
+				// keeps the conversion free of shared caches and their lock.
+				if dVal, ok := parseTimestampInt(*field); ok {
+					inputDatums[valIdx] = dVal
 				} else {
 					inputDatums[valIdx], err = tree.TSParseAndRequireString(col.Name, &col.Type, *field, evalCtx, t.opts.TimeZone)
-					t.setType(valIdx, inputDatums[valIdx].ResolvedType().Oid())
+					if err != nil {
+						return nil, "", err
+					}
 				}
 			default:
 				inputDatums[valIdx], err = tree.TSParseAndRequireString(col.Name, &col.Type, *field, evalCtx, t.opts.TimeZone)
