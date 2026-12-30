@@ -15,6 +15,7 @@
 import os
 import sys
 import re
+import shlex
 
 node_id_map = {}
 http_ip_map = {}
@@ -138,6 +139,34 @@ def get_brpc_url_from_node_id(url: str):
 
 def get_url_for_join(node_id: int):
     return join_node_id_map[str(node_id)]
+
+
+def get_decommission_cmd(kwbin: str, node_id: int, background=False):
+    # Resolve at execution time: joined nodes do not exist while generating the
+    # command file, and their allocated node IDs need not follow port order.
+    seeds = ' '.join(shlex.quote(url) for url in dict.fromkeys(node_id_map.values()))
+    kwbin = shlex.quote(kwbin)
+    cmd = (
+        "decommission_host=''; "
+        "for decommission_seed in {seeds}; do "
+        "if decommission_status=$({kwbin} node status --insecure "
+        "--host=\"$decommission_seed\" --format=tsv --timeout=10s); then "
+        "decommission_host=$(printf '%s\\n' \"$decommission_status\" | "
+        "awk -F '\\t' '$1 == \"{node_id}\" {{ address=$2; count++ }} "
+        "END {{ if (count == 1 && address ~ /:[0-9]+$/) print address; else exit 1 }}') "
+        "&& break; fi; done; "
+        "if [ -z \"$decommission_host\" ]; then "
+        "echo 'decommission: cannot resolve host for node {node_id}' >&2; exit 1; fi; "
+    ).format(seeds=seeds, kwbin=kwbin, node_id=node_id)
+    if background:
+        return cmd + (
+            '{kwbin} node decommission {node_id} --insecure '
+            '--host="$decommission_host" --wait=none'
+        ).format(kwbin=kwbin, node_id=node_id)
+    return cmd + (
+        '{kwbin} quit --decommission --insecure '
+        '--host="$decommission_host" --drain-wait=8s'
+    ).format(kwbin=kwbin)
 
 
 def get_http_url_for_join(node_id: int):
@@ -382,25 +411,11 @@ if __name__ == "__main__":
         elif re.match('-- decommission', sql):
             node_ids = get_nodes(sql)
             for node_id in node_ids:
-                if node_id > 5:
-                    url = get_url_for_join(node_id)
-                else:
-                    url = get_url_from_node_id(node_id)
-                cmd = ' {} {}' \
-                      ' --decommission --insecure ' \
-                      '--host={} --drain-wait=8s'.format(kwbin_path, 'quit', url)
-                cmds.append(cmd)
+                cmds.append(get_decommission_cmd(kwbin_path, node_id))
         elif re.match('-- background-decommission', sql):
             node_ids = get_nodes(sql)
             for node_id in node_ids:
-                if node_id > 5:
-                    url = get_url_for_join(node_id)
-                else:
-                    url = get_url_from_node_id(node_id)
-                cmd = ' {} {}' \
-                      ' decommission {} --insecure ' \
-                      '--host={} --wait=none'.format(kwbin_path, 'node', node_id, url)
-                cmds.append(cmd)
+                cmds.append(get_decommission_cmd(kwbin_path, node_id, background=True))
         elif re.match('-- wait-running', sql):
             node_ids = get_nodes(sql)
             url = get_url_from_node_id(node_ids[0])
