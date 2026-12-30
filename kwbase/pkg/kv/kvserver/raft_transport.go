@@ -662,7 +662,7 @@ func (t *RaftTransport) startProcessNewQueue(
 
 		stream, err := client.RaftMessageBatch(batchCtx) // closed via cancellation
 		if err != nil {
-			log.Warningf(ctx, "creating batch client for node %d failed: %+v", toNodeID, err)
+			log.Warningf(ctx, "creating batch client for node %d failed: %v", toNodeID, err)
 			return
 		}
 
