@@ -257,6 +257,58 @@ type datumsInfo struct {
 const defaultBatchSize = 500
 const maxRPCPayloadLength = 4 << 30 // 4G
 
+// batchSizePlan is the outcome of combining the per-thread limit_memory budget
+// with the optional batch_rows cap.
+type batchSizePlan struct {
+	// rows is the row count of one flush batch.
+	rows uint64
+	// memoryRows is the row count allowed by limit_memory.
+	memoryRows uint64
+	// batchRowsExceeds reports that batch_rows was larger than memoryRows, so
+	// memoryRows won and part of the user's batch_rows request was ignored.
+	batchRowsExceeds bool
+	// batchRowsUnderused reports that batch_rows was smaller than memoryRows,
+	// so the configured memory budget is not fully used.
+	batchRowsUnderused bool
+}
+
+// computeBatchSize returns the row count of one flush batch. limit_memory is a
+// per-thread budget, so the per-row storage width decides how many rows fit in
+// it.
+// the returned plan tells the caller which bound won.
+func computeBatchSize(
+	limitMemory int64, columnLen uint64, batchRows int32, maxBatchSize int64,
+) batchSizePlan {
+	memoryRows := uint64(defaultBatchSize)
+	if limitMemory > 0 && columnLen > 0 {
+		memoryRows = uint64(limitMemory) / columnLen
+		if memoryRows == 0 {
+			// A single row already exceeds the budget, but the import still
+			// has to make progress, so use the smallest possible batch.
+			memoryRows = 1
+		}
+		if maxBatchSize > 0 && memoryRows > uint64(maxBatchSize) {
+			memoryRows = uint64(maxBatchSize)
+		}
+	}
+
+	plan := batchSizePlan{rows: memoryRows, memoryRows: memoryRows}
+	if batchRows <= 0 {
+		return plan
+	}
+	requested := uint64(batchRows)
+	switch {
+	case requested > memoryRows:
+		plan.batchRowsExceeds = true
+	case requested < memoryRows:
+		plan.rows = requested
+		plan.batchRowsUnderused = true
+	default:
+		plan.rows = requested
+	}
+	return plan
+}
+
 // initPrettyColsAndComputeColumnSize generate Infos from desc, check&compute fixed data
 func initPrettyColsAndComputeColumnSize(
 	ctx context.Context,
@@ -375,12 +427,19 @@ func initPrettyColsAndComputeColumnSize(
 		columnLen += col.TsCol.StorageLen
 	}
 
-	batchSize := uint64(spec.Format.Csv.LimitMemory) / columnLen
-	if batchSize <= 0 {
-		batchSize = defaultBatchSize
-	} else if batchSize > uint64(maxBatchSize) {
-		batchSize = uint64(maxBatchSize)
+	plan := computeBatchSize(
+		spec.Format.Csv.LimitMemory, columnLen, spec.Format.Csv.BatchRows, maxBatchSize)
+	batchSize := plan.rows
+	if plan.batchRowsExceeds {
+		log.Warningf(ctx, "batch_rows=%d exceeds the %d rows allowed by limit_memory=%d, using %d rows per batch",
+			spec.Format.Csv.BatchRows, plan.memoryRows, spec.Format.Csv.LimitMemory, plan.rows)
+	} else if plan.batchRowsUnderused {
+		log.Infof(ctx, "batch_rows=%d is below the %d rows allowed by limit_memory=%d; "+
+			"the memory budget is not fully used, consider setting batch_rows to %d",
+			spec.Format.Csv.BatchRows, plan.memoryRows, spec.Format.Csv.LimitMemory, plan.memoryRows)
 	}
+	log.Infof(ctx, "import batch size: %d rows (limit_memory=%d, row_width=%d, batch_rows=%d)",
+		batchSize, spec.Format.Csv.LimitMemory, columnLen, spec.Format.Csv.BatchRows)
 
 	var isSparseTable bool
 	if spec.Table.TableType == tree.SparseTable {
